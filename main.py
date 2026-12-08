@@ -1,0 +1,97 @@
+import asyncio
+import json
+import os
+import sys
+
+import decky
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from haptics import HAPTIC_SWEEP, HAPTIC_TONE, Controller, ControllerNotFound
+
+SETTINGS_FILE = os.path.join(decky.DECKY_SETTINGS_DIR, "settings.json")
+SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
+RUMBLE_REFRESH_S = 0.05
+
+
+class Plugin:
+    async def _main(self):
+        self.rumble_task = None
+        self.controller = None
+
+    async def _unload(self):
+        await self.stop()
+
+    def _get_controller(self):
+        if self.controller is None:
+            self.controller = Controller()
+        return self.controller
+
+    async def load_settings(self):
+        try:
+            with open(SETTINGS_FILE) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return {}
+
+    async def save_settings(self, settings):
+        os.makedirs(decky.DECKY_SETTINGS_DIR, exist_ok=True)
+        with open(SETTINGS_FILE, "w") as f:
+            json.dump(settings, f, indent=2)
+
+    async def play(self, s):
+        await self.stop()
+        try:
+            controller = self._get_controller()
+        except ControllerNotFound as e:
+            return {"ok": False, "error": str(e)}
+
+        mode = s["mode"]
+        duration_ms = int(s["duration_ms"])
+        try:
+            if mode == "rumble":
+                self.rumble_task = asyncio.create_task(self._hold_rumble(controller, s, duration_ms))
+                return {"ok": True}
+            for side in SIDE_IDS[s["side"]]:
+                if mode == "pulse":
+                    period = max(int(s["on_us"]) + int(s["off_us"]), 1)
+                    controller.pulse(side, s["on_us"], s["off_us"], duration_ms * 1000 // period)
+                else:
+                    kind = {"tone": HAPTIC_TONE, "sweep": HAPTIC_SWEEP}[mode]
+                    controller.haptic(
+                        side, kind, freq=s["freq"], duration_ms=duration_ms, gain_db=s["gain_db"],
+                        lfo_freq=s["lfo_freq"], lfo_depth=s["lfo_depth"],
+                        sweep_start=s["sweep_start"], sweep_end=s["sweep_end"],
+                    )
+        except OSError as e:
+            self.controller = None
+            decky.logger.error(f"Haptic command failed: {e}")
+            return {"ok": False, "error": str(e)}
+        return {"ok": True}
+
+    async def _hold_rumble(self, controller, s, duration_ms):
+        low = int(s["rumble_low"]) * 0xFFFF // 100
+        high = int(s["rumble_high"]) * 0xFFFF // 100
+        gain = int(s["gain_db"])
+        loop = asyncio.get_running_loop()
+        end = loop.time() + duration_ms / 1000
+        try:
+            while loop.time() < end:
+                controller.rumble(low, high, gain, gain)
+                await asyncio.sleep(RUMBLE_REFRESH_S)
+        finally:
+            controller.rumble(0, 0)
+
+    async def stop(self):
+        if self.rumble_task and not self.rumble_task.done():
+            self.rumble_task.cancel()
+            try:
+                await self.rumble_task
+            except asyncio.CancelledError:
+                pass
+        self.rumble_task = None
+        if self.controller is not None:
+            try:
+                self.controller.stop()
+            except OSError:
+                self.controller = None
