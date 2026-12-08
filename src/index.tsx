@@ -186,7 +186,7 @@ function Content() {
   const pulseHz = Math.round(1_000_000 / Math.max(s.on_us + s.off_us, 1));
 
   return (
-    <Focusable onOptionsButton={onPlay} onOptionsActionDescription="Play">
+    <Focusable onSecondaryButton={onPlay} onSecondaryActionDescription="Play">
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={onPlay}>
