@@ -9,7 +9,7 @@ import {
   staticClasses,
 } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 const PLUGIN_NAME = "Vibration Tuner";
 const PLUGIN_VERSION = "0.1";
@@ -73,36 +73,47 @@ const SIDES: { data: Side; label: string }[] = [
   { data: "right", label: "Right" },
 ];
 
-function Content() {
-  const [s, setS] = useState<Settings>(DEFAULTS);
-  const [loaded, setLoaded] = useState(false);
-  const unsaved = useRef<Settings | null>(null);
-  const saveTimer = useRef<number | undefined>(undefined);
+let current: Settings | null = null;
+let unsaved = false;
+let saveTimer: number | undefined;
 
-  const flushSave = () => {
-    window.clearTimeout(saveTimer.current);
-    if (unsaved.current) {
-      saveSettings(unsaved.current).catch((error) => showError(error));
-      unsaved.current = null;
-    }
-  };
+function flushSave() {
+  window.clearTimeout(saveTimer);
+  if (unsaved && current) {
+    unsaved = false;
+    saveSettings(current).catch((error) => showError(error));
+  }
+}
+
+function Content() {
+  const [s, setS] = useState<Settings | null>(current);
 
   useEffect(() => {
-    loadSettings()
-      .then((saved) => setS({ ...DEFAULTS, ...saved }))
-      .finally(() => setLoaded(true))
-      .catch((error) => showError(error));
+    if (!current) {
+      loadSettings()
+        .then((saved) => {
+          current = { ...DEFAULTS, ...saved };
+        })
+        .catch((error) => {
+          current = { ...DEFAULTS };
+          showError(error);
+        })
+        .finally(() => setS(current));
+    }
     return flushSave;
   }, []);
 
-  const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
-    setS((prev) => {
-      const next = { ...prev, [key]: value };
-      unsaved.current = next;
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(flushSave, SAVE_DELAY_MS);
-      return next;
-    });
+  if (!s) {
+    return null;
+  }
+
+  const set = <K extends keyof Settings>(key: K, value: Settings[K]) => {
+    current = { ...(current ?? s), [key]: value };
+    unsaved = true;
+    window.clearTimeout(saveTimer);
+    saveTimer = window.setTimeout(flushSave, SAVE_DELAY_MS);
+    setS(current);
+  };
 
   const onPlay = async () => {
     try {
@@ -192,50 +203,48 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
-      {loaded && (
-        <PanelSection title="Signal">
+      <PanelSection title="Signal">
+        <PanelSectionRow>
+          <DropdownItem
+            label="Mode"
+            rgOptions={MODES}
+            selectedOption={s.mode}
+            onChange={(option) => set("mode", option.data as Mode)}
+          />
+        </PanelSectionRow>
+        {s.mode !== "rumble" && (
           <PanelSectionRow>
             <DropdownItem
-              label="Mode"
-              rgOptions={MODES}
-              selectedOption={s.mode}
-              onChange={(option) => set("mode", option.data as Mode)}
+              label="Side"
+              rgOptions={SIDES}
+              selectedOption={s.side}
+              onChange={(option) => set("side", option.data as Side)}
             />
           </PanelSectionRow>
-          {s.mode !== "rumble" && (
-            <PanelSectionRow>
-              <DropdownItem
-                label="Side"
-                rgOptions={SIDES}
-                selectedOption={s.side}
-                onChange={(option) => set("side", option.data as Side)}
-              />
-            </PanelSectionRow>
-          )}
-          {slider("duration_ms", "Duration", 100, 10000, 100, " ms")}
-          {s.mode !== "pulse" && slider("gain_db", "Gain", -24, 24, 1, " dB")}
-          {s.mode === "tone" && [
-            slider("freq", "Frequency", 10, 1000, 5, " Hz"),
-            slider("lfo_freq", "LFO frequency", 0, 100, 1, " Hz"),
-            slider("lfo_depth", "LFO depth", 0, 255, 1, ""),
-          ]}
-          {s.mode === "sweep" && [
-            slider("sweep_start", "Start frequency", 10, 1000, 5, " Hz"),
-            slider("sweep_end", "End frequency", 10, 1000, 5, " Hz"),
-          ]}
-          {s.mode === "pulse" && [
-            slider("on_us", "On time", 100, 30000, 100, " µs"),
-            slider("off_us", "Off time", 100, 30000, 100, " µs"),
-            <PanelSectionRow key="pulseHz">
-              <div style={{ fontSize: "0.85em", opacity: 0.8 }}>≈ {pulseHz} Hz</div>
-            </PanelSectionRow>,
-          ]}
-          {s.mode === "rumble" && [
-            slider("rumble_low", "Left motor", 0, 100, 1, "%"),
-            slider("rumble_high", "Right motor", 0, 100, 1, "%"),
-          ]}
-        </PanelSection>
-      )}
+        )}
+        {slider("duration_ms", "Duration", 100, 10000, 100, " ms")}
+        {s.mode !== "pulse" && slider("gain_db", "Gain", -24, 24, 1, " dB")}
+        {s.mode === "tone" && [
+          slider("freq", "Frequency", 10, 1000, 5, " Hz"),
+          slider("lfo_freq", "LFO frequency", 0, 100, 1, " Hz"),
+          slider("lfo_depth", "LFO depth", 0, 255, 1, ""),
+        ]}
+        {s.mode === "sweep" && [
+          slider("sweep_start", "Start frequency", 10, 1000, 5, " Hz"),
+          slider("sweep_end", "End frequency", 10, 1000, 5, " Hz"),
+        ]}
+        {s.mode === "pulse" && [
+          slider("on_us", "On time", 100, 30000, 100, " µs"),
+          slider("off_us", "Off time", 100, 30000, 100, " µs"),
+          <PanelSectionRow key="pulseHz">
+            <div style={{ fontSize: "0.85em", opacity: 0.8 }}>≈ {pulseHz} Hz</div>
+          </PanelSectionRow>,
+        ]}
+        {s.mode === "rumble" && [
+          slider("rumble_low", "Left motor", 0, 100, 1, "%"),
+          slider("rumble_high", "Right motor", 0, 100, 1, "%"),
+        ]}
+      </PanelSection>
     </>
   );
 }
