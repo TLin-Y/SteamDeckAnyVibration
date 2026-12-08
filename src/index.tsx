@@ -1,9 +1,11 @@
 import {
   ButtonItem,
+  ConfirmModal,
   DropdownItem,
   PanelSection,
   PanelSectionRow,
   SliderField,
+  showModal,
   staticClasses,
 } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
@@ -51,6 +53,11 @@ const loadSettings = callable<[], Partial<Settings>>("load_settings");
 const saveSettings = callable<[Settings], void>("save_settings");
 const play = callable<[Settings], { ok: boolean; error?: string }>("play");
 const stop = callable<[], void>("stop");
+const readLog = callable<[number], { path: string; content: string }>("read_log");
+
+function showError(error: unknown) {
+  toaster.toast({ title: PLUGIN_NAME, body: error instanceof Error ? error.message : String(error) });
+}
 
 const MODES: { data: Mode; label: string }[] = [
   { data: "tone", label: "Tone" },
@@ -78,10 +85,53 @@ function Content() {
     setS((prev) => ({ ...prev, [key]: value }));
 
   const onPlay = async () => {
-    saveSettings(s).catch((error) => console.error("Could not save settings:", error));
-    const result = await play(s);
-    if (!result.ok) {
-      toaster.toast({ title: PLUGIN_NAME, body: result.error ?? "Failed" });
+    try {
+      saveSettings(s).catch((error) => console.error("Could not save settings:", error));
+      const result = await play(s);
+      if (!result.ok) {
+        showError(result.error ?? "Play failed");
+      }
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const onStop = async () => {
+    try {
+      await stop();
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const viewLog = async () => {
+    try {
+      const log = await readLog(300);
+      showModal(
+        <ConfirmModal
+          bAlertDialog
+          strTitle="Plugin log (latest lines)"
+          strOKButtonText="Close"
+          strDescription={
+            <div>
+              <div style={{ fontSize: "0.8em", opacity: 0.7, overflowWrap: "anywhere" }}>{log.path}</div>
+              <pre
+                style={{
+                  maxHeight: "50vh",
+                  overflow: "auto",
+                  fontSize: "0.7em",
+                  whiteSpace: "pre-wrap",
+                  overflowWrap: "anywhere",
+                }}
+              >
+                {log.content || "The log is empty."}
+              </pre>
+            </div>
+          }
+        />,
+      );
+    } catch (error) {
+      showError(error);
     }
   };
 
@@ -112,8 +162,13 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => stop()}>
+          <ButtonItem layout="below" onClick={onStop}>
             Stop
+          </ButtonItem>
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={viewLog}>
+            View log
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
@@ -173,6 +228,6 @@ export default definePlugin(() => ({
   content: <Content />,
   icon: <span aria-hidden="true">VT</span>,
   onDismount: () => {
-    stop();
+    stop().catch(() => undefined);
   },
 }));
