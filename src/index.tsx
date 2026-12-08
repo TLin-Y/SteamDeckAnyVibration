@@ -75,6 +75,7 @@ const SIDES: { data: Side; label: string }[] = [
 
 function Content() {
   const [s, setS] = useState<Settings>(DEFAULTS);
+  const [loaded, setLoaded] = useState(false);
   const unsaved = useRef<Settings | null>(null);
   const saveTimer = useRef<number | undefined>(undefined);
 
@@ -89,6 +90,7 @@ function Content() {
   useEffect(() => {
     loadSettings()
       .then((saved) => setS({ ...DEFAULTS, ...saved }))
+      .finally(() => setLoaded(true))
       .catch((error) => showError(error));
     return flushSave;
   }, []);
@@ -190,48 +192,50 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Signal">
-        <PanelSectionRow>
-          <DropdownItem
-            label="Mode"
-            rgOptions={MODES}
-            selectedOption={s.mode}
-            onChange={(option) => set("mode", option.data as Mode)}
-          />
-        </PanelSectionRow>
-        {s.mode !== "rumble" && (
+      {loaded && (
+        <PanelSection title="Signal">
           <PanelSectionRow>
             <DropdownItem
-              label="Side"
-              rgOptions={SIDES}
-              selectedOption={s.side}
-              onChange={(option) => set("side", option.data as Side)}
+              label="Mode"
+              rgOptions={MODES}
+              selectedOption={s.mode}
+              onChange={(option) => set("mode", option.data as Mode)}
             />
           </PanelSectionRow>
-        )}
-        {slider("duration_ms", "Duration", 100, 10000, 100, " ms")}
-        {s.mode !== "pulse" && slider("gain_db", "Gain", -24, 24, 1, " dB")}
-        {s.mode === "tone" && [
-          slider("freq", "Frequency", 10, 1000, 5, " Hz"),
-          slider("lfo_freq", "LFO frequency", 0, 100, 1, " Hz"),
-          slider("lfo_depth", "LFO depth", 0, 255, 1, ""),
-        ]}
-        {s.mode === "sweep" && [
-          slider("sweep_start", "Start frequency", 10, 1000, 5, " Hz"),
-          slider("sweep_end", "End frequency", 10, 1000, 5, " Hz"),
-        ]}
-        {s.mode === "pulse" && [
-          slider("on_us", "On time", 100, 30000, 100, " µs"),
-          slider("off_us", "Off time", 100, 30000, 100, " µs"),
-          <PanelSectionRow key="pulseHz">
-            <div style={{ fontSize: "0.85em", opacity: 0.8 }}>≈ {pulseHz} Hz</div>
-          </PanelSectionRow>,
-        ]}
-        {s.mode === "rumble" && [
-          slider("rumble_low", "Left motor", 0, 100, 1, "%"),
-          slider("rumble_high", "Right motor", 0, 100, 1, "%"),
-        ]}
-      </PanelSection>
+          {s.mode !== "rumble" && (
+            <PanelSectionRow>
+              <DropdownItem
+                label="Side"
+                rgOptions={SIDES}
+                selectedOption={s.side}
+                onChange={(option) => set("side", option.data as Side)}
+              />
+            </PanelSectionRow>
+          )}
+          {slider("duration_ms", "Duration", 100, 10000, 100, " ms")}
+          {s.mode !== "pulse" && slider("gain_db", "Gain", -24, 24, 1, " dB")}
+          {s.mode === "tone" && [
+            slider("freq", "Frequency", 10, 1000, 5, " Hz"),
+            slider("lfo_freq", "LFO frequency", 0, 100, 1, " Hz"),
+            slider("lfo_depth", "LFO depth", 0, 255, 1, ""),
+          ]}
+          {s.mode === "sweep" && [
+            slider("sweep_start", "Start frequency", 10, 1000, 5, " Hz"),
+            slider("sweep_end", "End frequency", 10, 1000, 5, " Hz"),
+          ]}
+          {s.mode === "pulse" && [
+            slider("on_us", "On time", 100, 30000, 100, " µs"),
+            slider("off_us", "Off time", 100, 30000, 100, " µs"),
+            <PanelSectionRow key="pulseHz">
+              <div style={{ fontSize: "0.85em", opacity: 0.8 }}>≈ {pulseHz} Hz</div>
+            </PanelSectionRow>,
+          ]}
+          {s.mode === "rumble" && [
+            slider("rumble_low", "Left motor", 0, 100, 1, "%"),
+            slider("rumble_high", "Right motor", 0, 100, 1, "%"),
+          ]}
+        </PanelSection>
+      )}
     </>
   );
 }
