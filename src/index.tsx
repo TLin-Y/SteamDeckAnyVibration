@@ -9,10 +9,11 @@ import {
   staticClasses,
 } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const PLUGIN_NAME = "Vibration Tuner";
 const PLUGIN_VERSION = "0.1";
+const SAVE_DELAY_MS = 400;
 
 type Mode = "tone" | "sweep" | "pulse" | "rumble";
 type Side = "both" | "left" | "right";
@@ -74,19 +75,36 @@ const SIDES: { data: Side; label: string }[] = [
 
 function Content() {
   const [s, setS] = useState<Settings>(DEFAULTS);
+  const unsaved = useRef<Settings | null>(null);
+  const saveTimer = useRef<number | undefined>(undefined);
+
+  const flushSave = () => {
+    window.clearTimeout(saveTimer.current);
+    if (unsaved.current) {
+      saveSettings(unsaved.current).catch((error) => showError(error));
+      unsaved.current = null;
+    }
+  };
 
   useEffect(() => {
     loadSettings()
       .then((saved) => setS({ ...DEFAULTS, ...saved }))
-      .catch((error) => console.error("Could not load settings:", error));
+      .catch((error) => showError(error));
+    return flushSave;
   }, []);
 
   const set = <K extends keyof Settings>(key: K, value: Settings[K]) =>
-    setS((prev) => ({ ...prev, [key]: value }));
+    setS((prev) => {
+      const next = { ...prev, [key]: value };
+      unsaved.current = next;
+      window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(flushSave, SAVE_DELAY_MS);
+      return next;
+    });
 
   const onPlay = async () => {
     try {
-      saveSettings(s).catch((error) => console.error("Could not save settings:", error));
+      flushSave();
       const result = await play(s);
       if (!result.ok) {
         showError(result.error ?? "Play failed");
