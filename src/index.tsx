@@ -2,6 +2,7 @@ import {
   ButtonItem,
   ConfirmModal,
   DropdownItem,
+  Focusable,
   PanelSection,
   PanelSectionRow,
   SliderField,
@@ -185,7 +186,7 @@ function Content() {
   const pulseHz = Math.round(1_000_000 / Math.max(s.on_us + s.off_us, 1));
 
   return (
-    <>
+    <Focusable onOptionsButton={onPlay} onOptionsActionDescription="Play">
       <PanelSection>
         <PanelSectionRow>
           <ButtonItem layout="below" onClick={onPlay}>
@@ -245,7 +246,7 @@ function Content() {
           slider("rumble_high", "Right motor", 0, 100, 1, "%"),
         ]}
       </PanelSection>
-    </>
+    </Focusable>
   );
 }
 
