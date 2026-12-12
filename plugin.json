@@ -1,12 +1,12 @@
 {
-  "name": "VibrationTuner",
+  "name": "VibrationEnhancer",
   "author": "TLin-Y",
   "version": "0.1.0",
   "flags": ["root"],
   "api_version": 1,
   "publish": {
     "tags": ["controller", "haptics"],
-    "description": "Tune Steam Deck vibration (tone, frequency, pulse, gain) for replacement motors.",
+    "description": "Stronger, tunable Steam Deck vibration: plays game rumble at the frequency and gain you choose.",
     "image": ""
   }
 }

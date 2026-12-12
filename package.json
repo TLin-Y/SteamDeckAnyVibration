@@ -1,12 +1,12 @@
 {
-  "name": "steam-deck-vibration-tuner",
+  "name": "steam-deck-vibration-enhancer",
   "version": "0.1.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TLin-Y/SteamDeckVibrationTuner.git"
   },
   "private": true,
-  "description": "Decky plugin to tune Steam Deck vibration for replacement motors",
+  "description": "Decky plugin that enhances Steam Deck vibration",
   "type": "module",
   "scripts": {
     "build": "rollup -c",

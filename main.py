@@ -23,7 +23,7 @@ STEAM_GAME_RUMBLE = 1
 ENHANCE_TONE_MAX_MS = 1000
 MIN_GAIN_DB = -60
 
-log = logging.getLogger("VibrationTuner")
+log = logging.getLogger("VibrationEnhancer")
 
 
 def setup_log():

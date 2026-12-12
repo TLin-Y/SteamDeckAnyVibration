@@ -13,7 +13,7 @@ import {
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 
-const PLUGIN_NAME = "Vibration Tuner";
+const PLUGIN_NAME = "Vibration Enhancer";
 const PLUGIN_VERSION = "0.1";
 const SAVE_DELAY_MS = 400;
 
@@ -36,6 +36,7 @@ interface Settings {
   rumble_low: number;
   rumble_high: number;
   enhance: Enhance;
+  advanced: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -43,7 +44,7 @@ const DEFAULTS: Settings = {
   side: "both",
   duration_ms: 1500,
   gain_db: 0,
-  freq: 150,
+  freq: 130,
   lfo_freq: 0,
   lfo_depth: 0,
   sweep_start: 40,
@@ -53,6 +54,7 @@ const DEFAULTS: Settings = {
   rumble_low: 100,
   rumble_high: 100,
   enhance: "off",
+  advanced: false,
 };
 
 const loadSettings = callable<[], Partial<Settings>>("load_settings");
@@ -144,7 +146,7 @@ function Content() {
   const onPlay = async () => {
     try {
       flushSave();
-      const result = await play(s);
+      const result = await play(s.advanced ? s : { ...s, mode: "tone", side: "both" });
       if (!result.ok) {
         showError(result.error ?? "Play failed");
       }
@@ -230,25 +232,8 @@ function Content() {
     <Focusable onSecondaryButton={onPlay} onSecondaryActionDescription="Play">
       <PanelSection>
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={onPlay}>
-            Play
-          </ButtonItem>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={onStop}>
-            Stop
-          </ButtonItem>
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => viewLog("plugin")}>
-            View log
-          </ButtonItem>
-        </PanelSectionRow>
-      </PanelSection>
-      <PanelSection title="Game rumble">
-        <PanelSectionRow>
           <ToggleField
-            label="Use tone for game rumble"
+            label="Enhance vibration signal"
             checked={s.enhance === "tone"}
             onChange={(enabled: boolean) => {
               set("enhance", enabled ? "tone" : "off");
@@ -256,57 +241,83 @@ function Content() {
             }}
           />
         </PanelSectionRow>
+        {slider("freq", "Frequency", 10, 1000, 5, " Hz")}
+        {slider("gain_db", "Gain", -24, 24, 1, " dB")}
         <PanelSectionRow>
-          <ToggleField label="Capture game rumble" checked={capturing} onChange={toggleCapture} />
-        </PanelSectionRow>
-        <PanelSectionRow>
-          <ButtonItem layout="below" onClick={() => viewLog("capture")}>
-            View capture
-          </ButtonItem>
+          <ToggleField label="Advanced mode" checked={s.advanced} onChange={(enabled: boolean) => set("advanced", enabled)} />
         </PanelSectionRow>
       </PanelSection>
-      <PanelSection title="Signal">
-        <PanelSectionRow>
-          <DropdownItem
-            label="Mode"
-            rgOptions={MODES}
-            selectedOption={s.mode}
-            onChange={(option) => set("mode", option.data as Mode)}
-          />
-        </PanelSectionRow>
-        {s.mode !== "rumble" && (
-          <PanelSectionRow>
-            <DropdownItem
-              label="Side"
-              rgOptions={SIDES}
-              selectedOption={s.side}
-              onChange={(option) => set("side", option.data as Side)}
-            />
-          </PanelSectionRow>
-        )}
-        {slider("duration_ms", "Duration", 100, 10000, 100, " ms")}
-        {s.mode !== "pulse" && slider("gain_db", "Gain", -24, 24, 1, " dB")}
-        {s.mode === "tone" && [
-          slider("freq", "Frequency", 10, 1000, 5, " Hz"),
-          slider("lfo_freq", "LFO frequency", 0, 100, 1, " Hz"),
-          slider("lfo_depth", "LFO depth", 0, 255, 1, ""),
-        ]}
-        {s.mode === "sweep" && [
-          slider("sweep_start", "Start frequency", 10, 1000, 5, " Hz"),
-          slider("sweep_end", "End frequency", 10, 1000, 5, " Hz"),
-        ]}
-        {s.mode === "pulse" && [
-          slider("on_us", "On time", 100, 30000, 100, " µs"),
-          slider("off_us", "Off time", 100, 30000, 100, " µs"),
-          <PanelSectionRow key="pulseHz">
-            <div style={{ fontSize: "0.85em", opacity: 0.8 }}>≈ {pulseHz} Hz</div>
-          </PanelSectionRow>,
-        ]}
-        {s.mode === "rumble" && [
-          slider("rumble_low", "Left motor", 0, 100, 1, "%"),
-          slider("rumble_high", "Right motor", 0, 100, 1, "%"),
-        ]}
-      </PanelSection>
+      {s.advanced && (
+        <>
+          <PanelSection>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onPlay}>
+                Play
+              </ButtonItem>
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onStop}>
+                Stop
+              </ButtonItem>
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={() => viewLog("plugin")}>
+                View log
+              </ButtonItem>
+            </PanelSectionRow>
+          </PanelSection>
+          <PanelSection title="Test signal">
+            <PanelSectionRow>
+              <DropdownItem
+                label="Mode"
+                rgOptions={MODES}
+                selectedOption={s.mode}
+                onChange={(option) => set("mode", option.data as Mode)}
+              />
+            </PanelSectionRow>
+            {s.mode !== "rumble" && (
+              <PanelSectionRow>
+                <DropdownItem
+                  label="Side"
+                  rgOptions={SIDES}
+                  selectedOption={s.side}
+                  onChange={(option) => set("side", option.data as Side)}
+                />
+              </PanelSectionRow>
+            )}
+            {slider("duration_ms", "Duration", 100, 10000, 100, " ms")}
+            {s.mode === "tone" && [
+              slider("lfo_freq", "LFO frequency", 0, 100, 1, " Hz"),
+              slider("lfo_depth", "LFO depth", 0, 255, 1, ""),
+            ]}
+            {s.mode === "sweep" && [
+              slider("sweep_start", "Start frequency", 10, 1000, 5, " Hz"),
+              slider("sweep_end", "End frequency", 10, 1000, 5, " Hz"),
+            ]}
+            {s.mode === "pulse" && [
+              slider("on_us", "On time", 100, 30000, 100, " µs"),
+              slider("off_us", "Off time", 100, 30000, 100, " µs"),
+              <PanelSectionRow key="pulseHz">
+                <div style={{ fontSize: "0.85em", opacity: 0.8 }}>≈ {pulseHz} Hz</div>
+              </PanelSectionRow>,
+            ]}
+            {s.mode === "rumble" && [
+              slider("rumble_low", "Left motor", 0, 100, 1, "%"),
+              slider("rumble_high", "Right motor", 0, 100, 1, "%"),
+            ]}
+          </PanelSection>
+          <PanelSection title="Game rumble capture">
+            <PanelSectionRow>
+              <ToggleField label="Capture game rumble" checked={capturing} onChange={toggleCapture} />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={() => viewLog("capture")}>
+                View capture
+              </ButtonItem>
+            </PanelSectionRow>
+          </PanelSection>
+        </>
+      )}
     </Focusable>
   );
 }
@@ -319,7 +330,7 @@ export default definePlugin(() => ({
     </div>
   ),
   content: <Content />,
-  icon: <span aria-hidden="true">VT</span>,
+  icon: <span aria-hidden="true">VE</span>,
   onDismount: () => {
     stop().catch(() => undefined);
   },
