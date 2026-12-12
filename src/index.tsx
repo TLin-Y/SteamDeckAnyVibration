@@ -12,6 +12,7 @@ import {
 } from "@decky/ui";
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
+import { MdVibration } from "react-icons/md";
 
 const PLUGIN_NAME = "AnyVibration";
 const PLUGIN_VERSION = "0.1";
@@ -330,7 +331,7 @@ export default definePlugin(() => ({
     </div>
   ),
   content: <Content />,
-  icon: <span aria-hidden="true">AV</span>,
+  icon: <MdVibration />,
   onDismount: () => {
     stop().catch(() => undefined);
   },
