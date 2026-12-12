@@ -22,6 +22,6 @@ Gain is in dB. Go up a few dB at a time to avoid overdriving the motor. Settings
 
 Turn on **Advanced mode** for the test tools:
 
-- **Play / Stop / View log**.
+- **Play / Stop / View log / View system log** (the system log shows Decky's service messages for AnyVibration and the kernel's messages about the controller).
 - **Test signal**: Tone (with LFO), Sweep (start to end frequency, to find the strongest spot), Pulse (on/off timings) and Game rumble (the signal games send), with side and duration.
-- **Game rumble capture**: logs what Steam sends to the controller (View capture shows it).
+- **Game rumble capture**: logs what Steam sends to the controller. View capture shows it, with running time, CPU, memory, game rumble count and lag at the top.

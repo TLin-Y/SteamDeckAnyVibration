@@ -3,7 +3,9 @@ import json
 import logging
 import math
 import os
+import subprocess
 import sys
+import threading
 from logging.handlers import RotatingFileHandler
 
 import decky
@@ -11,7 +13,7 @@ import decky
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from capture import RumbleCapture
-from haptics import HAPTIC_OFF, HAPTIC_SWEEP, HAPTIC_TONE, Controller
+from haptics import HAPTIC_OFF, HAPTIC_SWEEP, HAPTIC_TONE, Controller, ControllerNotFound
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 LOG_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "plugin.log")
@@ -20,6 +22,7 @@ LOG_FILE_MAX_BYTES = 256 * 1024
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
 RUMBLE_REFRESH_S = 0.05
 STEAM_GAME_RUMBLE = 1
+BOTH_SIDES = 2
 ENHANCE_TONE_MAX_MS = 1000
 MIN_GAIN_DB = -60
 
@@ -34,6 +37,7 @@ def setup_log():
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
+    threading.excepthook = lambda a: log.error("Uncaught error in thread %s", a.thread.name if a.thread else "?", exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
 
 
 class Plugin:
@@ -44,6 +48,7 @@ class Plugin:
         self.settings = await self.load_settings()
         self.capture = RumbleCapture(CAPTURE_FILE)
         self.capture.on_rumble = self._enhance
+        self.enhance_failures = 0
         log.info("Started as uid %d", os.getuid())
         self._apply_capture()
 
@@ -90,17 +95,46 @@ class Plugin:
         return {"ok": True}
 
     def _enhance(self, kind, intensity, left, right, left_gain, right_gain):
-        if kind != STEAM_GAME_RUMBLE or self.settings.get("enhance") != "tone":
-            return
-        controller = self._get_controller()
-        for side, strength in ((1, left), (0, right)):
-            if strength == 0:
-                controller.haptic(side, HAPTIC_OFF)
-                continue
-            gain = int(self.settings.get("gain_db", 0)) + 20 * math.log10(strength / 0xFFFF)
-            controller.haptic(side, HAPTIC_TONE, freq=self.settings.get("freq", 130),
-                              duration_ms=ENHANCE_TONE_MAX_MS, gain_db=max(round(gain), MIN_GAIN_DB),
-                              lfo_freq=self.settings.get("lfo_freq", 0), lfo_depth=self.settings.get("lfo_depth", 0))
+        settings = self.settings
+        if kind != STEAM_GAME_RUMBLE:
+            return False
+        if settings.get("enhance") != "tone":
+            return True
+        try:
+            controller = self._get_controller()
+            sides = ((BOTH_SIDES, left),) if left == right else ((1, left), (0, right))
+            for side, strength in sides:
+                if strength == 0:
+                    controller.haptic(side, HAPTIC_OFF)
+                    continue
+                gain = int(settings.get("gain_db", 0)) + 20 * math.log10(strength / 0xFFFF)
+                controller.haptic(side, HAPTIC_TONE, freq=settings.get("freq", 130),
+                                  duration_ms=ENHANCE_TONE_MAX_MS, gain_db=max(round(gain), MIN_GAIN_DB),
+                                  lfo_freq=settings.get("lfo_freq", 0), lfo_depth=settings.get("lfo_depth", 0))
+        except (OSError, ControllerNotFound):
+            self.controller = None
+            self.enhance_failures += 1
+            if self.enhance_failures == 1 or self.enhance_failures % 100 == 0:
+                log.exception("Enhance failed (%d times so far)", self.enhance_failures)
+        return True
+
+    async def read_system_log(self, max_lines):
+        sections = [
+            ("Decky Loader service (AnyVibration lines)",
+             ["journalctl", "-b", "-u", "plugin_loader", "--no-pager", "-o", "short-iso", "-g", "AnyVibration"]),
+            ("Kernel: Steam Deck controller",
+             ["journalctl", "-b", "-k", "--no-pager", "-o", "short-iso", "-g", "hid-steam|28DE:1205|usb 3-3"]),
+        ]
+        out = []
+        for title, command in sections:
+            try:
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                lines = [l for l in result.stdout.splitlines() if "inotify" not in l]
+                body = "\n".join(lines[-int(max_lines):]) or (result.stderr.strip() or "(no lines)")
+            except (OSError, subprocess.TimeoutExpired) as e:
+                body = f"{type(e).__name__}: {e}"
+            out.append(f"== {title} ==\n{body}")
+        return {"path": "journalctl -b", "content": "\n\n".join(out)}
 
     async def read_log(self, max_lines, which="plugin"):
         path = CAPTURE_FILE if which == "capture" else LOG_FILE
@@ -113,7 +147,6 @@ class Plugin:
 
     async def start_capture(self, show_all=False):
         self.capture.logging = True
-        self.capture.show_all = bool(show_all)
         log.info("Capture logging on -> %s", CAPTURE_FILE)
         return self._apply_capture()
 
@@ -123,7 +156,8 @@ class Plugin:
         self._apply_capture()
 
     async def capture_status(self):
-        return {"running": self.capture.logging and self.capture.running, "error": self.capture.error, "path": CAPTURE_FILE}
+        return {"running": self.capture.logging and self.capture.running, "error": self.capture.error,
+                "path": CAPTURE_FILE, "stats": self.capture.stats.snapshot() if self.capture.running else None}
 
     async def play(self, s):
         await self.stop()

@@ -63,9 +63,36 @@ const saveSettings = callable<[Settings], { ok: boolean; error?: string }>("save
 const play = callable<[Settings], { ok: boolean; error?: string }>("play");
 const stop = callable<[], void>("stop");
 const readLog = callable<[number, string], { path: string; content: string }>("read_log");
+const readSystemLog = callable<[number], { path: string; content: string }>("read_system_log");
+
+const LOG_TITLES = {
+  plugin: "Plugin log (latest lines)",
+  system: "System log (this boot)",
+  capture: "Rumble capture (latest lines)",
+};
 const startCapture = callable<[boolean], { ok: boolean; error?: string }>("start_capture");
 const stopCapture = callable<[], void>("stop_capture");
-const captureStatus = callable<[], { running: boolean; error: string | null }>("capture_status");
+interface CaptureStats {
+  wall_s: number;
+  cpu_s: number;
+  cpu_percent: number;
+  rss_mb: number;
+  game_rumbles: number;
+  lag_last_ms: number;
+  lag_avg_ms: number;
+  lag_max_ms: number;
+}
+
+const captureStatus = callable<[], { running: boolean; error: string | null; stats: CaptureStats | null }>(
+  "capture_status",
+);
+
+function formatStats(s: CaptureStats) {
+  return [
+    `Running ${s.wall_s} s | CPU ${s.cpu_s} s (${s.cpu_percent}%) | memory ${s.rss_mb} MB`,
+    `Game rumbles ${s.game_rumbles} | lag last ${s.lag_last_ms} ms, avg ${s.lag_avg_ms} ms, max ${s.lag_max_ms} ms`,
+  ].join("\n");
+}
 
 function showGuide() {
   showModal(
@@ -212,13 +239,19 @@ function Content() {
     }
   };
 
-  const viewLog = async (which: "plugin" | "capture") => {
+  const viewLog = async (which: keyof typeof LOG_TITLES) => {
     try {
-      const log = await readLog(300, which);
+      const log = which === "system" ? await readSystemLog(150) : await readLog(300, which);
+      if (which === "capture") {
+        const { stats } = await captureStatus();
+        if (stats) {
+          log.content = formatStats(stats) + "\n\n" + log.content;
+        }
+      }
       showModal(
         <ConfirmModal
           bAlertDialog
-          strTitle={which === "capture" ? "Rumble capture (latest lines)" : "Plugin log (latest lines)"}
+          strTitle={LOG_TITLES[which]}
           strOKButtonText="Close"
           strDescription={
             <div>
@@ -301,6 +334,11 @@ function Content() {
             <PanelSectionRow>
               <ButtonItem layout="below" onClick={() => viewLog("plugin")}>
                 View log
+              </ButtonItem>
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={() => viewLog("system")}>
+                View system log
               </ButtonItem>
             </PanelSectionRow>
           </PanelSection>
