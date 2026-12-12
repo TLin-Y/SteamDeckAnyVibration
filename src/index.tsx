@@ -19,7 +19,7 @@ const SAVE_DELAY_MS = 400;
 
 type Mode = "tone" | "sweep" | "pulse" | "rumble";
 type Side = "both" | "left" | "right";
-type Enhance = "off" | "boost" | "tone";
+type Enhance = "off" | "tone";
 
 interface Settings {
   mode: Mode;
@@ -73,12 +73,6 @@ const MODES: { data: Mode; label: string }[] = [
   { data: "sweep", label: "Sweep" },
   { data: "pulse", label: "Pulse" },
   { data: "rumble", label: "Game rumble" },
-];
-
-const ENHANCE: { data: Enhance; label: string }[] = [
-  { data: "off", label: "Off" },
-  { data: "boost", label: "Boost (full intensity)" },
-  { data: "tone", label: "Tone (Tone settings)" },
 ];
 
 const SIDES: { data: Side; label: string }[] = [
@@ -253,12 +247,11 @@ function Content() {
       </PanelSection>
       <PanelSection title="Game rumble">
         <PanelSectionRow>
-          <DropdownItem
-            label="Enhance"
-            rgOptions={ENHANCE}
-            selectedOption={s.enhance}
-            onChange={(option) => {
-              set("enhance", option.data as Enhance);
+          <ToggleField
+            label="Use tone for game rumble"
+            checked={s.enhance === "tone"}
+            onChange={(enabled: boolean) => {
+              set("enhance", enabled ? "tone" : "off");
               flushSave();
             }}
           />

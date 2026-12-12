@@ -90,21 +90,17 @@ class Plugin:
         return {"ok": True}
 
     def _enhance(self, kind, intensity, left, right, left_gain, right_gain):
-        if kind != STEAM_GAME_RUMBLE:
+        if kind != STEAM_GAME_RUMBLE or self.settings.get("enhance") != "tone":
             return
-        mode = self.settings.get("enhance", "off")
-        if mode == "boost":
-            self._get_controller().rumble(left, right, left_gain, right_gain)
-        elif mode == "tone":
-            controller = self._get_controller()
-            for side, strength in ((1, left), (0, right)):
-                if strength == 0:
-                    controller.haptic(side, HAPTIC_OFF)
-                    continue
-                gain = int(self.settings.get("gain_db", 0)) + 20 * math.log10(strength / 0xFFFF)
-                controller.haptic(side, HAPTIC_TONE, freq=self.settings.get("freq", 130),
-                                  duration_ms=ENHANCE_TONE_MAX_MS, gain_db=max(round(gain), MIN_GAIN_DB),
-                                  lfo_freq=self.settings.get("lfo_freq", 0), lfo_depth=self.settings.get("lfo_depth", 0))
+        controller = self._get_controller()
+        for side, strength in ((1, left), (0, right)):
+            if strength == 0:
+                controller.haptic(side, HAPTIC_OFF)
+                continue
+            gain = int(self.settings.get("gain_db", 0)) + 20 * math.log10(strength / 0xFFFF)
+            controller.haptic(side, HAPTIC_TONE, freq=self.settings.get("freq", 130),
+                              duration_ms=ENHANCE_TONE_MAX_MS, gain_db=max(round(gain), MIN_GAIN_DB),
+                              lfo_freq=self.settings.get("lfo_freq", 0), lfo_depth=self.settings.get("lfo_depth", 0))
 
     async def read_log(self, max_lines, which="plugin"):
         path = CAPTURE_FILE if which == "capture" else LOG_FILE

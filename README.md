@@ -20,3 +20,7 @@ Open the plugin from the Quick Access menu, pick a mode, adjust the sliders and 
 Gain raises or lowers the strength in dB. Go up a few dB at a time to avoid overdriving the motor.
 
 The last settings are remembered.
+
+## Game rumble
+
+Turn on **Use tone for game rumble** to play games' rumble as the Tone settings (frequency, gain, LFO), with the strength following the game. **Capture game rumble** logs what Steam sends to the controller (View capture shows it).
