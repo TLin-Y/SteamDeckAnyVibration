@@ -67,6 +67,38 @@ const startCapture = callable<[boolean], { ok: boolean; error?: string }>("start
 const stopCapture = callable<[], void>("stop_capture");
 const captureStatus = callable<[], { running: boolean; error: string | null }>("capture_status");
 
+function showGuide() {
+  showModal(
+    <ConfirmModal
+      bAlertDialog
+      strTitle="AnyVibration guide"
+      strOKButtonText="Close"
+      strDescription={
+        <div style={{ fontSize: "0.9em", lineHeight: 1.4 }}>
+          <p style={{ margin: "0 0 0.4em" }}>
+            <b>Find your motor's strongest frequency</b>
+          </p>
+          <ol style={{ margin: "0 0 0.8em", paddingLeft: "1.4em" }}>
+            <li>Turn on Enhance vibration signal.</li>
+            <li>Move the cursor onto the Frequency slider and press X to feel the vibration.</li>
+            <li>Press the D-pad right (or left) to change the frequency by 5 Hz, then press X again.</li>
+            <li>Repeat until you find the strongest vibration, and stay there.</li>
+            <li>Raise Gain a few dB at a time if you want it stronger.</li>
+          </ol>
+          <p style={{ margin: "0 0 0.4em" }}>
+            <b>What it changes</b>
+          </p>
+          <p style={{ margin: 0 }}>
+            AnyVibration is software signal post-processing. When a game rumbles, it plays that rumble at your
+            frequency and gain, following the game's strength. It does not change Steam's trackpad haptics, the
+            controller firmware or the hardware: the motor's real electrical range and maximum strength stay the same.
+          </p>
+        </div>
+      }
+    />,
+  );
+}
+
 function showError(error: unknown) {
   toaster.toast({ title: PLUGIN_NAME, body: error instanceof Error ? error.message : String(error) });
 }
@@ -244,6 +276,11 @@ function Content() {
         </PanelSectionRow>
         {slider("freq", "Frequency", 10, 1000, 5, " Hz")}
         {slider("gain_db", "Gain", -24, 24, 1, " dB")}
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={showGuide}>
+            Guide
+          </ButtonItem>
+        </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField label="Advanced mode" checked={s.advanced} onChange={(enabled: boolean) => set("advanced", enabled)} />
         </PanelSectionRow>

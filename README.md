@@ -14,7 +14,7 @@ Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods
 
 1. Open AnyVibration from the Quick Access menu.
 2. Turn on **Enhance vibration signal**.
-3. Set **Frequency** and **Gain**. Press **X** to feel the current setting, and find the frequency where your motor is strongest.
+3. Set **Frequency** and **Gain**. Press **X** to feel the current setting, and find the frequency where your motor is strongest. The **Guide** button shows the steps.
 
 Gain is in dB. Go up a few dB at a time to avoid overdriving the motor. Settings are remembered.
 
