@@ -1,16 +1,18 @@
-# Steam Deck Vibration Enhancer
+# AnyVibration
 
 A Decky plugin that makes Steam Deck vibration stronger and tunable: game rumble plays at the frequency and gain you choose. Handy after replacing the haptic motors.
+
+Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods), a Decky plugin that installs any-aspect-ratio fixes for Steam Deck games.
 
 ## Install
 
 1. In Decky settings, enable Developer mode.
-2. Download `VibrationEnhancer-<version>.zip` from Releases.
+2. Download `AnyVibration-<version>.zip` from Releases.
 3. Decky → Developer → Install Plugin from ZIP, and pick the zip.
 
 ## Use
 
-1. Open Vibration Enhancer from the Quick Access menu.
+1. Open AnyVibration from the Quick Access menu.
 2. Turn on **Enhance vibration signal**.
 3. Set **Frequency** and **Gain**. Press **X** to feel the current setting, and find the frequency where your motor is strongest.
 

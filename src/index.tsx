@@ -13,7 +13,7 @@ import {
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 
-const PLUGIN_NAME = "Vibration Enhancer";
+const PLUGIN_NAME = "AnyVibration";
 const PLUGIN_VERSION = "0.1";
 const SAVE_DELAY_MS = 400;
 
@@ -330,7 +330,7 @@ export default definePlugin(() => ({
     </div>
   ),
   content: <Content />,
-  icon: <span aria-hidden="true">VE</span>,
+  icon: <span aria-hidden="true">AV</span>,
   onDismount: () => {
     stop().catch(() => undefined);
   },
