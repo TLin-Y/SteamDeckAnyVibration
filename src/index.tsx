@@ -6,6 +6,7 @@ import {
   PanelSection,
   PanelSectionRow,
   SliderField,
+  ToggleField,
   showModal,
   staticClasses,
 } from "@decky/ui";
@@ -55,7 +56,10 @@ const loadSettings = callable<[], Partial<Settings>>("load_settings");
 const saveSettings = callable<[Settings], void>("save_settings");
 const play = callable<[Settings], { ok: boolean; error?: string }>("play");
 const stop = callable<[], void>("stop");
-const readLog = callable<[number], { path: string; content: string }>("read_log");
+const readLog = callable<[number, string], { path: string; content: string }>("read_log");
+const startCapture = callable<[boolean], { ok: boolean; error?: string }>("start_capture");
+const stopCapture = callable<[], void>("stop_capture");
+const captureStatus = callable<[], { running: boolean; error: string | null }>("capture_status");
 
 function showError(error: unknown) {
   toaster.toast({ title: PLUGIN_NAME, body: error instanceof Error ? error.message : String(error) });
@@ -88,6 +92,18 @@ function flushSave() {
 
 function Content() {
   const [s, setS] = useState<Settings | null>(current);
+  const [capturing, setCapturing] = useState(false);
+
+  useEffect(() => {
+    captureStatus()
+      .then((status) => {
+        setCapturing(status.running);
+        if (status.error) {
+          showError(status.error);
+        }
+      })
+      .catch((error) => showError(error));
+  }, []);
 
   useEffect(() => {
     if (!current) {
@@ -136,13 +152,29 @@ function Content() {
     }
   };
 
-  const viewLog = async () => {
+  const toggleCapture = async (enabled: boolean) => {
     try {
-      const log = await readLog(300);
+      if (enabled) {
+        const result = await startCapture(false);
+        if (!result.ok) {
+          showError(result.error ?? "Capture failed");
+        }
+      } else {
+        await stopCapture();
+      }
+      setCapturing((await captureStatus()).running);
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const viewLog = async (which: "plugin" | "capture") => {
+    try {
+      const log = await readLog(300, which);
       showModal(
         <ConfirmModal
           bAlertDialog
-          strTitle="Plugin log (latest lines)"
+          strTitle={which === "capture" ? "Rumble capture (latest lines)" : "Plugin log (latest lines)"}
           strOKButtonText="Close"
           strDescription={
             <div>
@@ -199,8 +231,18 @@ function Content() {
           </ButtonItem>
         </PanelSectionRow>
         <PanelSectionRow>
-          <ButtonItem layout="below" onClick={viewLog}>
+          <ButtonItem layout="below" onClick={() => viewLog("plugin")}>
             View log
+          </ButtonItem>
+        </PanelSectionRow>
+      </PanelSection>
+      <PanelSection title="Game rumble">
+        <PanelSectionRow>
+          <ToggleField label="Capture game rumble" checked={capturing} onChange={toggleCapture} />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={() => viewLog("capture")}>
+            View capture
           </ButtonItem>
         </PanelSectionRow>
       </PanelSection>

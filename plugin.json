@@ -2,7 +2,7 @@
   "name": "VibrationTuner",
   "author": "TLin-Y",
   "version": "0.1.0",
-  "flags": [],
+  "flags": ["root"],
   "api_version": 1,
   "publish": {
     "tags": ["controller", "haptics"],

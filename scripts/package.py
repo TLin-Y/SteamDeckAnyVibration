@@ -4,7 +4,7 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = ["main.py", "haptics.py", "plugin.json", "package.json", "README.md", "LICENSE", "dist/index.js"]
+FILES = ["main.py", "haptics.py", "capture.py", "plugin.json", "package.json", "README.md", "LICENSE", "dist/index.js"]
 
 
 def main():

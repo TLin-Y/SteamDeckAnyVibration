@@ -9,10 +9,12 @@ import decky
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+from capture import RumbleCapture
 from haptics import HAPTIC_SWEEP, HAPTIC_TONE, Controller
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 LOG_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "plugin.log")
+CAPTURE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "rumble-capture.log")
 LOG_FILE_MAX_BYTES = 256 * 1024
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
 RUMBLE_REFRESH_S = 0.05
@@ -35,9 +37,11 @@ class Plugin:
         setup_log()
         self.rumble_task = None
         self.controller = None
-        log.info("Started")
+        self.capture = RumbleCapture(CAPTURE_FILE)
+        log.info("Started as uid %d", os.getuid())
 
     async def _unload(self):
+        self.capture.stop()
         await self.stop()
         log.info("Unloaded")
 
@@ -62,13 +66,30 @@ class Plugin:
         with open(SETTINGS_FILE, "w") as f:
             json.dump(settings, f, indent=2)
 
-    async def read_log(self, max_lines):
+    async def read_log(self, max_lines, which="plugin"):
+        path = CAPTURE_FILE if which == "capture" else LOG_FILE
         try:
-            with open(LOG_FILE, encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 lines = f.read().splitlines()
         except FileNotFoundError:
             lines = []
-        return {"path": LOG_FILE, "content": "\n".join(lines[-int(max_lines):])}
+        return {"path": path, "content": "\n".join(lines[-int(max_lines):])}
+
+    async def start_capture(self, show_all=False):
+        try:
+            self.capture.start(bool(show_all))
+        except Exception as e:
+            log.exception("Capture start failed")
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        log.info("Capture started (show_all=%s) -> %s", show_all, CAPTURE_FILE)
+        return {"ok": True}
+
+    async def stop_capture(self):
+        self.capture.stop()
+        log.info("Capture stopped")
+
+    async def capture_status(self):
+        return {"running": self.capture.running, "error": self.capture.error, "path": CAPTURE_FILE}
 
     async def play(self, s):
         await self.stop()
