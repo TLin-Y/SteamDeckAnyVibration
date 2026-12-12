@@ -45,13 +45,15 @@ class RumbleCapture:
         self.thread = None
         self.stopping = threading.Event()
         self.show_all = False
+        self.logging = False
+        self.on_rumble = None
         self.error = None
 
     @property
     def running(self):
         return self.thread is not None and self.thread.is_alive()
 
-    def start(self, show_all=False):
+    def start(self):
         if self.running:
             return
         subprocess.run(["modprobe", "usbmon"], check=True, capture_output=True)
@@ -59,7 +61,6 @@ class RumbleCapture:
         path = f"/sys/kernel/debug/usb/usbmon/{bus}u"
         if not os.path.exists(path):
             raise RuntimeError(f"{path} is missing")
-        self.show_all = show_all
         self.error = None
         self.stopping.clear()
         self.thread = threading.Thread(target=self._run, args=(path, f":{bus}:{dev:03d}:"), daemon=True)
@@ -73,21 +74,26 @@ class RumbleCapture:
 
     def _run(self, path, device):
         start = time.monotonic()
+        fd = os.open(path, os.O_RDONLY)
         try:
-            with open(path) as mon, open(self.log_file, "w", buffering=1) as log:
+            with open(self.log_file, "w", buffering=1) as log:
                 os.chmod(self.log_file, 0o644)
                 log.write(f"Capture started, device {device.strip(':')}\n")
-                for line in mon:
-                    if self.stopping.is_set():
-                        break
-                    out = self._format(line.split(), device)
-                    if out:
-                        log.write(f"{time.monotonic() - start:9.3f} {out}\n")
+                pending = b""
+                while not self.stopping.is_set():
+                    pending += os.read(fd, 65536)
+                    *lines, pending = pending.split(b"\n")
+                    for line in lines:
+                        out = self._handle(line.decode(errors="replace").split(), device)
+                        if out and self.logging:
+                            log.write(f"{time.monotonic() - start:9.3f} {out}\n")
                 log.write("Capture stopped\n")
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
+        finally:
+            os.close(fd)
 
-    def _format(self, f, device):
+    def _handle(self, f, device):
         if len(f) < 4 or f[2] != "S" or device not in f[3] or f[3].startswith("Ii"):
             return None
         try:
@@ -95,6 +101,11 @@ class RumbleCapture:
         except ValueError:
             data = b""
         if f[3].startswith("Co") and tuple(f[5:7]) == SET_REPORT and len(data) >= 2 and data[0] in COMMANDS:
+            if data[0] == 0xEB and data[1] >= 9 and self.on_rumble:
+                try:
+                    self.on_rumble(*struct.unpack("<BHHHbb", data[2:11]))
+                except Exception as e:
+                    self.error = f"Enhance failed: {type(e).__name__}: {e}"
             return decode(data)
         if self.show_all:
             return "other " + " ".join(f[3:])

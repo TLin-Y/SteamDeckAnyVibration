@@ -19,6 +19,7 @@ const SAVE_DELAY_MS = 400;
 
 type Mode = "tone" | "sweep" | "pulse" | "rumble";
 type Side = "both" | "left" | "right";
+type Enhance = "off" | "boost" | "tone";
 
 interface Settings {
   mode: Mode;
@@ -34,6 +35,7 @@ interface Settings {
   off_us: number;
   rumble_low: number;
   rumble_high: number;
+  enhance: Enhance;
 }
 
 const DEFAULTS: Settings = {
@@ -50,10 +52,11 @@ const DEFAULTS: Settings = {
   off_us: 4000,
   rumble_low: 100,
   rumble_high: 100,
+  enhance: "off",
 };
 
 const loadSettings = callable<[], Partial<Settings>>("load_settings");
-const saveSettings = callable<[Settings], void>("save_settings");
+const saveSettings = callable<[Settings], { ok: boolean; error?: string }>("save_settings");
 const play = callable<[Settings], { ok: boolean; error?: string }>("play");
 const stop = callable<[], void>("stop");
 const readLog = callable<[number, string], { path: string; content: string }>("read_log");
@@ -72,6 +75,12 @@ const MODES: { data: Mode; label: string }[] = [
   { data: "rumble", label: "Game rumble" },
 ];
 
+const ENHANCE: { data: Enhance; label: string }[] = [
+  { data: "off", label: "Off" },
+  { data: "boost", label: "Boost (full intensity)" },
+  { data: "tone", label: "Tone (Tone settings)" },
+];
+
 const SIDES: { data: Side; label: string }[] = [
   { data: "both", label: "Both" },
   { data: "left", label: "Left" },
@@ -86,7 +95,13 @@ function flushSave() {
   window.clearTimeout(saveTimer);
   if (unsaved && current) {
     unsaved = false;
-    saveSettings(current).catch((error) => showError(error));
+    saveSettings(current)
+      .then((result) => {
+        if (!result.ok) {
+          showError(result.error ?? "Could not apply settings");
+        }
+      })
+      .catch((error) => showError(error));
   }
 }
 
@@ -237,6 +252,17 @@ function Content() {
         </PanelSectionRow>
       </PanelSection>
       <PanelSection title="Game rumble">
+        <PanelSectionRow>
+          <DropdownItem
+            label="Enhance"
+            rgOptions={ENHANCE}
+            selectedOption={s.enhance}
+            onChange={(option) => {
+              set("enhance", option.data as Enhance);
+              flushSave();
+            }}
+          />
+        </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField label="Capture game rumble" checked={capturing} onChange={toggleCapture} />
         </PanelSectionRow>
