@@ -1,10 +1,17 @@
 # AnyVibration
 
-A Decky plugin that makes Steam Deck vibration stronger and tunable: game rumble plays at the frequency and gain you choose. Handy after replacing the haptic motors.
+[![Support on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20me-FF5E5B?style=for-the-badge&logo=ko-fi&logoColor=white)](https://ko-fi.com/lin66961) [![Downloads](https://img.shields.io/github/downloads/TLin-Y/SteamDeckAnyVibration/total?style=for-the-badge&label=Downloads&color=0969DA)](https://github.com/TLin-Y/SteamDeckAnyVibration/releases)
 
-Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods), a Decky plugin that installs any-aspect-ratio fixes for Steam Deck games.
+> **A Decky plugin that makes Steam Deck vibration feel 50–90% stronger, within the hardware's limits.**
 
-<img src="screenshots/panel.png" width="300" alt="AnyVibration panel">
+- **50–90% stronger** in my testing, and works with the stock motors. A [motor upgrade](#optional-motor-upgrade) adds about 20% more force.
+- **Safe:** software signal processing only. The motor's electrical range and maximum strength stay the same.
+- **One button:** **Find best frequency** tunes it for your Deck's motors automatically.
+- Works with any game that rumbles, and any motor.
+
+(Also from me: [SteamAnyAspectRatioMods](https://github.com/TLin-Y/SteamAnyAspectRatioMods), play your favorite games at the aspect ratio you want (32:9 / 21:9 / 16:10 / 4:3 / 3:2 etc.), on the platform you choose.)
+
+<img src="screenshots/panel.png" height="340" alt="AnyVibration panel"> <img src="screenshots/find-result.png" height="340" alt="Find best frequency result">
 
 ## Install
 
@@ -14,32 +21,44 @@ Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods
 
 ## Use
 
-1. Open AnyVibration from the Quick Access menu and turn on **Enhance vibration signal**.
-2. Place the Deck flat on a desk and press **Find best frequency**. It plays tones from 40 to 300 Hz for about 35 s, measures each with the motion sensor and suggests the strongest. Try 5 Hz either side by hand too: press **X** to feel the current setting.
+1. Turn on **Enhance vibration signal**.
+2. Place the Deck flat on a desk and press **Find best frequency**. Try 5 Hz either side by hand too (**X** plays the current setting).
 3. Raise **Gain** a few dB at a time if you want it stronger.
 
-<img src="screenshots/find-start.png" width="480" alt="Find best frequency: place the Deck on a desk"> <img src="screenshots/find-result.png" width="480" alt="Find best frequency result">
+- Diagnostic tools are built in with ultra-low overhead (<1% CPU), though please still make sure to disable any profiling once you're done.
 
-Turn on **Measure vibration** to see how strongly the Deck vibrates (green line in the chart). Settings are remembered.
-
-AnyVibration is software signal post-processing: it only changes the vibration commands sent to the controller, within the firmware's own limits. It does not change Steam's trackpad haptics, the controller firmware or the hardware, so the motor's electrical range and maximum strength stay the same.
+<img src="screenshots/find-start.png" width="480" alt="Find best frequency: place the Deck on a desk">
 
 ## Replay
 
-Compare stock and enhanced vibration with real game rumble, without the game:
-
-1. Play a game that rumbles, open AnyVibration and press **Save last 10 s** (of game rumble). The last 3 clips are kept, labelled with the game.
-2. Pick a clip under **Replay clip**.
-3. Press **Replay stock** and **Replay enhanced** to feel the difference. With **Measure vibration** on, each shows the measured average and peak.
-
-The chart shows what happened: the game's rumble (blue), what AnyVibration sent (orange) and the measured vibration (green). **Pause** it and zoom with **5s / 10s / 30s / 60s** to look closer.
+Press **Save last 10 s** after playing a game that rumbles, then **Replay stock** and **Replay enhanced** to compare. With **Measure vibration** on, the chart shows the game's rumble (blue), AnyVibration's output (orange) and the measured vibration (green).
 
 <img src="screenshots/replay-chart.png" width="300" alt="A NINJA GAIDEN Σ2 rumble clip replayed with AnyVibration">
 
 ## Advanced mode
 
-- **Logs**: the plugin log, the system log (Decky's messages about AnyVibration and the kernel's about the controller), **Save timeline now (CSV)**, and **Capture game rumble** with **View capture** (every command Steam sends to the controller, plus CPU, memory and lag).
-- **Chart**: always shown, with the game's rumble (blue) and what AnyVibration sent (orange) next to the measured vibration (green). **Pause** freezes it (recording continues), **Fit** scales it to the game signal (**Full** shows the fixed range), **5s / 10s / 30s / 60s** zoom, and **Scroll** moves back through the paused minute.
-- **Test signal**: Play and Stop a Tone (with LFO), Sweep, Pulse or plain rumble, with side and duration.
+Logs, a rumble capture and test signals. Data is kept in `~/homebrew/logs/AnyVibration` (under 40 MB).
 
-The timeline is saved to `~/homebrew/logs/AnyVibration/vibration-timeline.csv` (about 4.5 h with Measure on) and the capture to `rumble-capture.log` (about 12 h of play), each with one older `.1` file. The log folder stays under 40 MB.
+## Optional: motor upgrade
+
+Replace the stock motors with two small LRA motors in the grips (no cutting). The force is ~20% stronger, and the rumble now sits in your palms with clear left/right ("stereo" instead of "mono").
+
+Use motors with specs close to stock (**13–17 mA, 8 Ω**) so the board's haptic driver stays compatible. Verified (pick by taste, all work well):
+
+1. Switch 1 Joy-Con motor
+2. Switch 2 Joy-Con motor
+3. [0916 Turbo LRA](https://micromotorpro.com/product/haptic-feedback-actuator-tsl-elv091640/) (~$10 on AliExpress)
+
+**Disconnect the battery or wear rubber gloves first.**
+
+1. Remove the 8 back screws and pop off the shell with a pry card.
+2. Unplug the stock motor's 2-pin cable with a thin pry tool (very fragile).
+3. Solder the cable wires to the new motor (LRA has no +/−).
+4. Stick it flat on a single surface with 3M double-sided tape and press for 30 s.
+5. Plug the cables back in, then run **Find best frequency**.
+
+<img src="screenshots/motor-inside.jpg" width="260" alt="Steam Deck opened, new motors beside the board"> <img src="screenshots/motor-parts.jpg" width="260" alt="Two 0916 LRA motors and 2-pin cables"> <img src="screenshots/motor-grip.jpg" width="260" alt="New motor mounted inside the left grip">
+
+## License
+
+The [MIT License](./LICENSE) applies to original code and documentation authored by TLin-Y. Build files from the Decky plugin template keep their [BSD 3-Clause license](./LICENSE-Decky-Plugin-Template.txt).
