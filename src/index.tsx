@@ -126,10 +126,13 @@ function showGuide() {
             <b>Find your motor's strongest frequency</b>
           </p>
           <ol style={{ margin: "0 0 0.8em", paddingLeft: "1.4em" }}>
-            <li>Turn on Enhance vibration signal.</li>
+            <li>Turn on Enhance vibration signal and Measure vibration.</li>
             <li>Move the cursor onto the Frequency slider and press X to feel the vibration.</li>
             <li>Press the D-pad right (or left) to change the frequency by 5 Hz, then press X again.</li>
-            <li>Repeat until you find the strongest vibration, and stay there.</li>
+            <li>
+              Repeat until you find the strongest vibration, and stay there. The highest green line in the chart is
+              the strongest; compare with the Deck held the same way each time.
+            </li>
             <li>Raise Gain a few dB at a time if you want it stronger.</li>
           </ol>
           <p style={{ margin: "0 0 0.4em" }}>
@@ -380,6 +383,19 @@ function Content() {
         {slider("freq", "Frequency", 10, 1000, 5, " Hz")}
         {slider("gain_db", "Gain", -24, 24, 1, " dB")}
         <PanelSectionRow>
+          <ToggleField
+            label="Measure vibration"
+            description="Shows how strongly the Deck vibrates (green line), using the motion sensor."
+            checked={measuring}
+            onChange={toggleMeasure}
+          />
+        </PanelSectionRow>
+        {(measuring || s.advanced) && (
+          <PanelSectionRow>
+            <TimelineChart fetch={getTimeline} />
+          </PanelSectionRow>
+        )}
+        <PanelSectionRow>
           <ButtonItem layout="below" onClick={showGuide}>
             Guide
           </ButtonItem>
@@ -410,19 +426,6 @@ function Content() {
               <ButtonItem layout="below" onClick={() => viewLog("system")}>
                 View system log
               </ButtonItem>
-            </PanelSectionRow>
-          </PanelSection>
-          <PanelSection title="Signal view">
-            <PanelSectionRow>
-              <ToggleField
-                label="Measure vibration"
-                description="Reads the motion sensor 250 times a second while on."
-                checked={measuring}
-                onChange={toggleMeasure}
-              />
-            </PanelSectionRow>
-            <PanelSectionRow>
-              <TimelineChart fetch={getTimeline} />
             </PanelSectionRow>
             <PanelSectionRow>
               <ButtonItem layout="below" onClick={onExportTimeline}>
