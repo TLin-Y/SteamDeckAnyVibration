@@ -5,7 +5,7 @@
 > **A Decky plugin that makes Steam Deck vibration feel 50–90% stronger, within the hardware's limits.**
 
 - **50–90% stronger** in my testing, and works with the stock motors. A [motor upgrade](#optional-motor-upgrade) adds about 20% more force.
-- **Safe:** game-sent software signal processing only. The motor's electrical range and maximum strength stay the same.
+- **Safe:** game-sent software signal processing only. The motor's electrical range and maximum strength stay the same. (Like a global vibration slider that works across all games, even when there's no built-in option.)
 - **One button:** **Find best frequency** finds the strongest force for your Deck's motors automatically.
 - Works with any game that rumbles, and any motor.
 
