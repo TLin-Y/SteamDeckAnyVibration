@@ -7,9 +7,9 @@ const SAVE_DELAY_MS = 400;
 
 export const DEFAULTS: Settings = {
   enhance: false,
-  stock_freq: false,
+  stock_freq: true,
   freq: 125,
-  gain_db: 0,
+  gain_db: 12,
   advanced: false,
   mode: "tone",
   side: "both",

@@ -8,11 +8,16 @@ export function showGuide() {
       strOKButtonText="Close"
       strDescription={
         <div style={{ lineHeight: 1.5 }}>
-          <div>A. Auto: place the Deck flat on a desk and press Find best frequency.</div>
-          <div>B. Manual: on the Frequency slider press X to feel it, change it by 5 Hz with the D-pad, repeat.</div>
+          <div>Turn on Enhance vibration signal, then raise Gain until it feels right.</div>
+          <div style={{ marginTop: "0.8em" }}>Keep stock frequency (default): the game's own rumble, stronger.</div>
+          <div style={{ opacity: 0.85 }}>+ Keeps each game's original feel. − Less force than a tuned frequency.</div>
+          <div style={{ marginTop: "0.8em" }}>
+            Untick it to play every rumble at one frequency: place the Deck flat on a desk and press Find best
+            frequency.
+          </div>
+          <div style={{ opacity: 0.85 }}>+ Strongest force. − Flattens the game's rumble into one tone.</div>
           <div style={{ marginTop: "0.8em", opacity: 0.85 }}>
-            AnyVibration is software signal post-processing: it only changes the vibration commands sent to the
-            controller, within the firmware's own limits, so there is no measurable electrical risk.
+            Software signal processing only, within the firmware's limits: no measurable electrical risk.
           </div>
         </div>
       }

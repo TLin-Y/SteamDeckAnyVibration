@@ -22,10 +22,14 @@
 ## Use
 
 1. Turn on **Enhance vibration signal**.
-2. Place the Deck flat on a desk and press **Find best frequency**. Try 5 Hz either side by hand too (**X** plays the current setting).
-3. Raise **Gain** a few dB at a time if you want it stronger.
+2. Raise **Gain** until it feels right (default +12 dB).
 
-Prefer the stock rumble feel? Tick **Keep stock frequency**: the game's own rumble plays with only **Gain** added.
+| | Pros | Cons |
+| --- | --- | --- |
+| **Keep stock frequency** (default): the game's own rumble, stronger | Keeps each game's original feel | Less force than a tuned frequency |
+| **Frequency override** (untick it): every rumble plays at one frequency | Strongest force | Flattens the game's rumble into one tone |
+
+For the override, place the Deck flat on a desk and press **Find best frequency**. Try 5 Hz either side by hand too (**X** plays the tone).
 
 - Diagnostic tools are built in with ultra-low overhead (<1% CPU), though please still make sure to disable any profiling once you're done.
 
