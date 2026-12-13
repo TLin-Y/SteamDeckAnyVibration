@@ -14,7 +14,7 @@ Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods
 
 1. Open AnyVibration from the Quick Access menu.
 2. Turn on **Enhance vibration signal**.
-3. Set **Frequency** and **Gain**. Press **X** to feel the current setting, and find the frequency where your motor is strongest. Turn on **Measure vibration** to see it: the green line in the chart shows how strongly the Deck vibrates, read from its motion sensor. The **Guide** button shows the steps.
+3. Set **Frequency** and **Gain**. Press **X** to feel the current setting, and find the frequency where your motor is strongest. Turn on **Measure vibration** to see it: the green line in the chart shows how strongly the Deck vibrates, read from its motion sensor. If Steam has switched the motion sensor off (games without gyro), Measure switches it back on; the chart shows a short gap meanwhile. The **Guide** button shows the steps.
 
 Gain is in dB. Go up a few dB at a time to avoid overdriving the motor. Settings are remembered.
 

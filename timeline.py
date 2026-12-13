@@ -6,7 +6,7 @@ import struct
 import threading
 import time
 
-from haptics import find_control_interface
+from haptics import Controller, find_control_interface
 from storage import RotatingFile
 
 SERIES_INPUT = 0
@@ -23,6 +23,11 @@ ONE_G = 16384
 BASELINE_ALPHA = 0.02
 SAMPLES_PER_POINT = 5
 MEASURE_FLOOR_DB = -80
+FROZEN_REPORTS = 125
+WAKE_RETRY_S = 3
+ID_SET_SETTINGS = 0x87
+SETTING_IMU_MODE = 48
+IMU_SEND_RAW_ACCEL_AND_GYRO = 0x08 | 0x10
 
 
 def strength_db(strength):
@@ -68,6 +73,17 @@ class MotionMeter:
         self.thread = None
         self.stopping = threading.Event()
         self.error = None
+        self.last_wake = 0.0
+
+    def _wake_sensor(self):
+        if time.monotonic() - self.last_wake < WAKE_RETRY_S:
+            return
+        self.last_wake = time.monotonic()
+        try:
+            Controller()._send(ID_SET_SETTINGS, struct.pack("<BH", SETTING_IMU_MODE, IMU_SEND_RAW_ACCEL_AND_GYRO))
+            self.log.info("Motion sensor data was off; switched it on")
+        except Exception:
+            self.log.exception("Could not switch the motion sensor on")
 
     @property
     def running(self):
@@ -96,6 +112,8 @@ class MotionMeter:
             return
         self.log.info("Motion meter running")
         baseline = None
+        last_accel = None
+        same_reports = 0
         sum_sq, count = 0.0, 0
         try:
             while not self.stopping.is_set():
@@ -109,6 +127,8 @@ class MotionMeter:
                 if len(report) < ACCEL_OFFSET + 6 or report[2] != REPORT_TYPE_DECK_STATE:
                     continue
                 accel = struct.unpack_from("<hhh", report, ACCEL_OFFSET)
+                same_reports = same_reports + 1 if accel == last_accel else 0
+                last_accel = accel
                 if baseline is None:
                     baseline = list(accel)
                     continue
@@ -119,8 +139,13 @@ class MotionMeter:
                 count += 1
                 if count == SAMPLES_PER_POINT:
                     rms = math.sqrt(sum_sq / count)
-                    db = 20 * math.log10(rms / ONE_G) if rms > 0 else MEASURE_FLOOR_DB
-                    self.timeline.add(SERIES_MEASURED, -1, round(max(db, MEASURE_FLOOR_DB), 1))
+                    frozen = same_reports >= FROZEN_REPORTS
+                    if same_reports >= SAMPLES_PER_POINT or rms == 0:
+                        self.timeline.add(SERIES_MEASURED, -1, None)
+                    else:
+                        self.timeline.add(SERIES_MEASURED, -1, round(max(20 * math.log10(rms / ONE_G), MEASURE_FLOOR_DB), 1))
+                    if frozen:
+                        self._wake_sensor()
                     sum_sq, count = 0.0, 0
         except Exception as e:
             self.error = f"{type(e).__name__}: {e}"
