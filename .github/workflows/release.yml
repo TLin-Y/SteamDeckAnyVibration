@@ -1,0 +1,68 @@
+# Builds the plugin zip. A version tag also creates a draft release; a manual run only builds.
+name: Release
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Version
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version=$(jq -r .version plugin.json)
+          if [ "$REF_TYPE" = tag ] && [ "$REF_NAME" != "v$version" ]; then
+            echo "Tag $REF_NAME does not match plugin version $version"
+            exit 1
+          fi
+      - name: Tests and frontend
+        run: |
+          npm ci
+          python -m unittest discover -s test
+          npm run typecheck
+          npm run build
+      - run: python scripts/package.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-plugin
+          path: out/*.zip
+          if-no-files-found: error
+          compression-level: 0
+
+  draft:
+    if: github.ref_type == 'tag'
+    needs: plugin
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-plugin
+          path: files
+      - name: Create the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -l files
+          gh release create "$TAG" files/* --draft --verify-tag \
+            --title "AnyVibration $TAG" --notes-file .github/release-notes.md
