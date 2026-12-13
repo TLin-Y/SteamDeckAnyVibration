@@ -15,6 +15,7 @@ import {
 import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { MdVibration } from "react-icons/md";
+import { TimelineChart, type TimelinePoint } from "./TimelineChart";
 
 const PLUGIN_NAME = "AnyVibration";
 const PLUGIN_VERSION = "0.1";
@@ -78,6 +79,11 @@ const play = callable<[Settings], { ok: boolean; error?: string }>("play");
 const stop = callable<[], void>("stop");
 const readLog = callable<[number, string], { path: string; content: string }>("read_log");
 const readSystemLog = callable<[number], { path: string; content: string }>("read_system_log");
+const getTimeline = callable<[number], { now: number; points: TimelinePoint[]; measuring: boolean; error: string | null }>(
+  "get_timeline",
+);
+const setMeasure = callable<[boolean], { running: boolean; error: string | null }>("set_measure");
+const exportTimeline = callable<[], { path: string }>("export_timeline");
 
 const LOG_TITLES = {
   plugin: "Plugin log (latest lines)",
@@ -182,6 +188,13 @@ function flushSave() {
 function Content() {
   const [s, setS] = useState<Settings | null>(current);
   const [capturing, setCapturing] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
+
+  useEffect(() => {
+    getTimeline(0)
+      .then((result) => setMeasuring(result.measuring))
+      .catch((error) => showError(error));
+  }, []);
 
   useEffect(() => {
     captureStatus()
@@ -247,6 +260,26 @@ function Content() {
       if (!result.ok) {
         showError(result.error ?? "Play failed");
       }
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const toggleMeasure = async (enabled: boolean) => {
+    try {
+      const result = await setMeasure(enabled);
+      setMeasuring(result.running);
+      if (result.error) {
+        showError(result.error);
+      }
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const onExportTimeline = async () => {
+    try {
+      showInfo(`Timeline saved to ${(await exportTimeline()).path}`);
     } catch (error) {
       showError(error);
     }
@@ -376,6 +409,24 @@ function Content() {
             <PanelSectionRow>
               <ButtonItem layout="below" onClick={() => viewLog("system")}>
                 View system log
+              </ButtonItem>
+            </PanelSectionRow>
+          </PanelSection>
+          <PanelSection title="Signal view">
+            <PanelSectionRow>
+              <ToggleField
+                label="Measure vibration"
+                description="Reads the motion sensor 250 times a second while on."
+                checked={measuring}
+                onChange={toggleMeasure}
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <TimelineChart fetch={getTimeline} />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onExportTimeline}>
+                Export timeline (CSV)
               </ButtonItem>
             </PanelSectionRow>
           </PanelSection>

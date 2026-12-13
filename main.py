@@ -6,6 +6,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from logging.handlers import RotatingFileHandler
 
 import decky
@@ -14,10 +15,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from capture import RumbleCapture
 from haptics import HAPTIC_OFF, HAPTIC_SWEEP, HAPTIC_TONE, Controller, ControllerNotFound
+from timeline import SERIES_INPUT, SERIES_MEASURED, SERIES_OUTPUT, MotionMeter, Timeline, strength_db
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 LOG_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "plugin.log")
 CAPTURE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "rumble-capture.log")
+TIMELINE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "timeline.csv")
 LOG_FILE_MAX_BYTES = 256 * 1024
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
 RUMBLE_REFRESH_S = 0.05
@@ -49,10 +52,13 @@ class Plugin:
         self.capture = RumbleCapture(CAPTURE_FILE)
         self.capture.on_rumble = self._enhance
         self.enhance_failures = 0
+        self.timeline = Timeline()
+        self.meter = MotionMeter(self.timeline, log)
         log.info("Started as uid %d", os.getuid())
         self._apply_capture()
 
     async def _unload(self):
+        self.meter.stop()
         self.capture.stop()
         await self.stop()
         log.info("Unloaded")
@@ -98,25 +104,57 @@ class Plugin:
         settings = self.settings
         if kind != STEAM_GAME_RUMBLE:
             return False
+        self.timeline.add(SERIES_INPUT, 1, strength_db(left))
+        self.timeline.add(SERIES_INPUT, 0, strength_db(right))
         if settings.get("enhance") != "tone":
             return True
         try:
             controller = self._get_controller()
             sides = ((BOTH_SIDES, left),) if left == right else ((1, left), (0, right))
             for side, strength in sides:
+                gain_db = None
                 if strength == 0:
                     controller.haptic(side, HAPTIC_OFF)
-                    continue
-                gain = int(settings.get("gain_db", 0)) + 20 * math.log10(strength / 0xFFFF)
-                controller.haptic(side, HAPTIC_TONE, freq=settings.get("freq", 130),
-                                  duration_ms=ENHANCE_TONE_MAX_MS, gain_db=max(round(gain), MIN_GAIN_DB),
-                                  lfo_freq=settings.get("lfo_freq", 0), lfo_depth=settings.get("lfo_depth", 0))
+                else:
+                    gain = int(settings.get("gain_db", 0)) + 20 * math.log10(strength / 0xFFFF)
+                    gain_db = max(round(gain), MIN_GAIN_DB)
+                    controller.haptic(side, HAPTIC_TONE, freq=settings.get("freq", 130),
+                                      duration_ms=ENHANCE_TONE_MAX_MS, gain_db=gain_db,
+                                      lfo_freq=settings.get("lfo_freq", 0), lfo_depth=settings.get("lfo_depth", 0))
+                for timeline_side in ((0, 1) if side == BOTH_SIDES else (side,)):
+                    self.timeline.add(SERIES_OUTPUT, timeline_side, gain_db)
         except (OSError, ControllerNotFound):
             self.controller = None
             self.enhance_failures += 1
             if self.enhance_failures == 1 or self.enhance_failures % 100 == 0:
                 log.exception("Enhance failed (%d times so far)", self.enhance_failures)
         return True
+
+    async def set_measure(self, enabled):
+        if enabled:
+            self.meter.start()
+        else:
+            self.meter.stop()
+        return {"running": self.meter.running, "error": self.meter.error}
+
+    async def get_timeline(self, since):
+        return {
+            "now": time.monotonic(),
+            "points": self.timeline.since(float(since)),
+            "measuring": self.meter.running,
+            "error": self.meter.error,
+        }
+
+    async def export_timeline(self):
+        names = {SERIES_INPUT: "game_input_db", SERIES_OUTPUT: "plugin_output_db", SERIES_MEASURED: "measured_db"}
+        sides = {-1: "", 0: "right", 1: "left"}
+        with open(TIMELINE_FILE, "w") as f:
+            f.write("time_s,series,side,value\n")
+            for t, series, side, value in self.timeline.snapshot():
+                f.write(f"{t:.4f},{names[series]},{sides[side]},{'' if value is None else value}\n")
+        os.chmod(TIMELINE_FILE, 0o644)
+        log.info("Timeline exported to %s", TIMELINE_FILE)
+        return {"path": TIMELINE_FILE}
 
     async def read_system_log(self, max_lines):
         sections = [
@@ -180,6 +218,10 @@ class Plugin:
                         lfo_freq=s["lfo_freq"], lfo_depth=s["lfo_depth"],
                         sweep_start=s["sweep_start"], sweep_end=s["sweep_end"],
                     )
+                    if mode == "tone":
+                        self.timeline.add(SERIES_OUTPUT, side, int(s["gain_db"]))
+                        asyncio.get_running_loop().call_later(
+                            duration_ms / 1000, self.timeline.add, SERIES_OUTPUT, side, None)
         except Exception as e:
             self.controller = None
             log.exception("Play failed")
