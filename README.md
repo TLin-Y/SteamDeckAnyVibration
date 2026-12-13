@@ -16,7 +16,9 @@ Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods
 2. Place the Deck flat on a desk and press **Find best frequency**. It plays tones from 40 to 300 Hz for about 35 s, measures each with the motion sensor and suggests the strongest. Try 5 Hz either side by hand too: press **X** to feel the current setting.
 3. Raise **Gain** a few dB at a time if you want it stronger.
 
-Turn on **Measure vibration** to see how strongly the Deck vibrates (green line in the chart). The **Guide** button shows the steps. Settings are remembered.
+Turn on **Measure vibration** to see how strongly the Deck vibrates (green line in the chart). Settings are remembered.
+
+AnyVibration is software signal post-processing: it only changes the vibration commands sent to the controller, within the firmware's own limits. It does not change Steam's trackpad haptics, the controller firmware or the hardware, so the motor's electrical range and maximum strength stay the same.
 
 ## Replay
 
