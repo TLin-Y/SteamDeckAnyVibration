@@ -6,6 +6,8 @@ import struct
 import threading
 import time
 
+from storage import RotatingFile
+
 TRACING = "/sys/kernel/tracing"
 GROUP = "anyvibration"
 EVENT = "hidreq"
@@ -15,7 +17,7 @@ HID_FEATURE_REPORT = 2
 FILTER = f"(cmd == 0xeb || cmd == 0xea || cmd == 0x8f) && rtype == {HID_FEATURE_REPORT}"
 POLL_MS = 500
 RESTART_DELAYS_S = (1, 2, 5, 10, 30)
-CAPTURE_LOG_MAX_BYTES = 2 * 1024 * 1024
+CAPTURE_LOG_MAX_BYTES = 4 * 1024 * 1024
 TRACE_BUFFER_KB_PER_CPU = 32
 
 COMMANDS = {0x8F: "pulse", 0xEA: "haptic", 0xEB: "rumble"}
@@ -24,6 +26,11 @@ DATA = re.compile(rb"d=\{([0-9a-fx,]+)\}")
 TIMESTAMP = re.compile(rb" (\d+\.\d+): ")
 
 log = logging.getLogger("AnyVibration")
+
+
+def _clock():
+    now = time.time()
+    return time.strftime("%H:%M:%S", time.localtime(now)) + f".{int(now % 1 * 1000):03d}"
 
 
 def decode(data):
@@ -73,7 +80,7 @@ def _install_probe():
 
 class RumbleCapture:
     def __init__(self, log_file):
-        self.log_file = log_file
+        self.capture_log = RotatingFile(log_file, CAPTURE_LOG_MAX_BYTES)
         self.thread = None
         self.stopping = threading.Event()
         self.logging = False
@@ -124,22 +131,21 @@ class RumbleCapture:
             log.info("Capture running (kernel probe on %s)", PROBE.split()[1])
             poller = select.poll()
             poller.register(fd, select.POLLIN)
-            start = time.monotonic()
-            with open(self.log_file, "w", buffering=1) as capture_log:
-                os.chmod(self.log_file, 0o644)
-                pending = b""
-                while not self.stopping.is_set():
-                    if not poller.poll(POLL_MS):
-                        continue
-                    try:
-                        pending += os.read(fd, 65536)
-                    except BlockingIOError:
-                        continue
-                    *lines, pending = pending.split(b"\n")
-                    for line in lines:
-                        out = self._handle(line)
-                        if out and self.logging and capture_log.tell() < CAPTURE_LOG_MAX_BYTES:
-                            capture_log.write(f"{time.monotonic() - start:9.3f} {out}\n")
+            if self.logging:
+                self.capture_log.write(f"{_clock()} capture started\n")
+            pending = b""
+            while not self.stopping.is_set():
+                if not poller.poll(POLL_MS):
+                    continue
+                try:
+                    pending += os.read(fd, 65536)
+                except BlockingIOError:
+                    continue
+                *lines, pending = pending.split(b"\n")
+                for line in lines:
+                    out = self._handle(line)
+                    if out and self.logging:
+                        self.capture_log.write(f"{_clock()} {out}\n")
         finally:
             os.close(fd)
             _remove_probe()

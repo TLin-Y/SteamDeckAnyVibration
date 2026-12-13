@@ -16,12 +16,15 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from capture import RumbleCapture
 from haptics import HAPTIC_OFF, HAPTIC_SWEEP, HAPTIC_TONE, Controller, ControllerNotFound
-from timeline import SERIES_INPUT, SERIES_MEASURED, SERIES_OUTPUT, MotionMeter, Timeline, strength_db
+from storage import previous_path
+from timeline import SERIES_INPUT, SERIES_OUTPUT, MotionMeter, Timeline, strength_db
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 LOG_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "plugin.log")
 CAPTURE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "rumble-capture.log")
-TIMELINE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "timeline.csv")
+TIMELINE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "vibration-timeline.csv")
+TIMELINE_FLUSH_S = 1
+DISK_BUDGET_BYTES = 40 * 1024 * 1024
 LOG_FILE_MAX_BYTES = 256 * 1024
 DECKY_LOGS_KEPT = 3
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
@@ -43,10 +46,26 @@ def prune_decky_logs():
             pass
 
 
+def enforce_disk_budget():
+    directory = decky.DECKY_PLUGIN_LOG_DIR
+    for old_export in (os.path.join(directory, "timeline.csv"),):
+        if os.path.exists(old_export):
+            os.remove(old_export)
+    files = [os.path.join(directory, n) for n in os.listdir(directory)]
+    files = [p for p in files if os.path.isfile(p)]
+    total = sum(os.path.getsize(p) for p in files)
+    for path in sorted(files, key=os.path.getmtime):
+        if total <= DISK_BUDGET_BYTES:
+            break
+        total -= os.path.getsize(path)
+        os.remove(path)
+
+
 def setup_log():
     if log.handlers:
         return
     os.makedirs(decky.DECKY_PLUGIN_LOG_DIR, exist_ok=True)
+    enforce_disk_budget()
     handler = RotatingFileHandler(LOG_FILE, maxBytes=LOG_FILE_MAX_BYTES, backupCount=1, encoding="utf-8")
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     log.addHandler(handler)
@@ -65,14 +84,17 @@ class Plugin:
         self.capture = RumbleCapture(CAPTURE_FILE)
         self.capture.on_rumble = self._enhance
         self.enhance_failures = 0
-        self.timeline = Timeline()
+        self.timeline = Timeline(TIMELINE_FILE)
         self.meter = MotionMeter(self.timeline, log)
+        self.flush_task = asyncio.create_task(self._flush_timeline_forever())
         log.info("Started as uid %d", os.getuid())
         self._apply_capture()
 
     async def _unload(self):
         self.meter.stop()
         self.capture.stop()
+        self.flush_task.cancel()
+        self.timeline.flush()
         await self.stop()
         log.info("Unloaded")
 
@@ -159,15 +181,16 @@ class Plugin:
         }
 
     async def export_timeline(self):
-        names = {SERIES_INPUT: "game_input_db", SERIES_OUTPUT: "plugin_output_db", SERIES_MEASURED: "measured_db"}
-        sides = {-1: "", 0: "right", 1: "left"}
-        with open(TIMELINE_FILE, "w") as f:
-            f.write("time_s,series,side,value\n")
-            for t, series, side, value in self.timeline.snapshot():
-                f.write(f"{t:.4f},{names[series]},{sides[side]},{'' if value is None else value}\n")
-        os.chmod(TIMELINE_FILE, 0o644)
-        log.info("Timeline exported to %s", TIMELINE_FILE)
-        return {"path": TIMELINE_FILE}
+        self.timeline.flush()
+        return {"path": ", ".join(self.timeline.file.files()) or TIMELINE_FILE}
+
+    async def _flush_timeline_forever(self):
+        while True:
+            await asyncio.sleep(TIMELINE_FLUSH_S)
+            try:
+                self.timeline.flush()
+            except OSError:
+                log.exception("Timeline write failed")
 
     async def read_system_log(self, max_lines):
         sections = [
@@ -189,15 +212,18 @@ class Plugin:
 
     async def read_log(self, max_lines, which="plugin"):
         path = CAPTURE_FILE if which == "capture" else LOG_FILE
-        try:
-            with open(path, encoding="utf-8") as f:
-                lines = f.read().splitlines()
-        except FileNotFoundError:
-            lines = []
+        lines = []
+        for part in (previous_path(path), path):
+            try:
+                with open(part, encoding="utf-8") as f:
+                    lines += f.read().splitlines()
+            except FileNotFoundError:
+                pass
         return {"path": path, "content": "\n".join(lines[-int(max_lines):])}
 
     async def start_capture(self, show_all=False):
         self.capture.logging = True
+        self.capture.capture_log.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} capture logging on\n")
         log.info("Capture logging on -> %s", CAPTURE_FILE)
         return self._apply_capture()
 

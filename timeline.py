@@ -7,11 +7,15 @@ import threading
 import time
 
 from haptics import find_control_interface
+from storage import RotatingFile
 
 SERIES_INPUT = 0
 SERIES_OUTPUT = 1
 SERIES_MEASURED = 2
 TIMELINE_MAX_POINTS = 20000
+TIMELINE_FILE_MAX_BYTES = 12 * 1024 * 1024
+SERIES_NAMES = {SERIES_INPUT: "game_input_db", SERIES_OUTPUT: "plugin_output_db", SERIES_MEASURED: "measured_db"}
+SIDE_NAMES = {-1: "", 0: "right", 1: "left"}
 
 REPORT_TYPE_DECK_STATE = 0x09
 ACCEL_OFFSET = 24
@@ -26,13 +30,17 @@ def strength_db(strength):
 
 
 class Timeline:
-    def __init__(self):
+    def __init__(self, path):
         self.points = collections.deque(maxlen=TIMELINE_MAX_POINTS)
+        self.pending = []
         self.lock = threading.Lock()
+        self.file = RotatingFile(path, TIMELINE_FILE_MAX_BYTES, "time,series,side,value\n")
 
     def add(self, series, side, value, t=None):
+        point = (time.monotonic() if t is None else t, series, side, value)
         with self.lock:
-            self.points.append((time.monotonic() if t is None else t, series, side, value))
+            self.points.append(point)
+            self.pending.append(point)
 
     def since(self, t):
         with self.lock:
@@ -44,10 +52,14 @@ class Timeline:
         out.reverse()
         return out
 
-    def snapshot(self):
+    def flush(self):
         with self.lock:
-            return list(self.points)
-
+            batch, self.pending = self.pending, []
+        if not batch:
+            return
+        to_wall = time.time() - time.monotonic()
+        self.file.write("".join(
+            f"{t + to_wall:.3f},{SERIES_NAMES[s]},{SIDE_NAMES[side]},{'' if v is None else v}\n" for t, s, side, v in batch))
 
 class MotionMeter:
     def __init__(self, timeline, log):

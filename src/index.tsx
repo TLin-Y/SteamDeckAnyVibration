@@ -282,7 +282,7 @@ function Content() {
 
   const onExportTimeline = async () => {
     try {
-      showInfo(`Timeline saved to ${(await exportTimeline()).path}`);
+      showInfo(`Timeline saved: ${(await exportTimeline()).path}`);
     } catch (error) {
       showError(error);
     }
@@ -429,7 +429,7 @@ function Content() {
             </PanelSectionRow>
             <PanelSectionRow>
               <ButtonItem layout="below" onClick={onExportTimeline}>
-                Export timeline (CSV)
+                Save timeline now (CSV)
               </ButtonItem>
             </PanelSectionRow>
           </PanelSection>
