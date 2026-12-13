@@ -9,6 +9,13 @@ const MODES: { mode: ReplayMode; label: string }[] = [
   { mode: "enhanced", label: "Replay enhanced" },
 ];
 
+// Steam names in a collection end with "[Collection name]"; the game name alone fits the dropdown.
+function clipLabel(clip: ClipInfo) {
+  const today = new Date().toLocaleDateString("sv");
+  const [day, time] = clip.saved.split(" ");
+  return `${clip.game.replace(/\s*\[.*\]$/, "")}, ${day === today ? time : `${day.slice(5)} ${time}`}`;
+}
+
 function formatScore(result: ReplayResult) {
   return result.measured
     ? `Measured: average ${result.measured.average_db} dB, peak ${result.measured.peak_db} dB`
@@ -50,8 +57,9 @@ export function ReplaySection() {
       <PanelSectionRow>
         <DropdownItem
           label="Replay clip"
+          layout="below"
           description={clips.length ? undefined : "Play a game that rumbles, then save its last 10 s here."}
-          rgOptions={clips.map((c, i) => ({ data: i, label: `${c.game}, ${c.saved.slice(5)} (${c.duration_s} s)` }))}
+          rgOptions={clips.map((c, i) => ({ data: i, label: clipLabel(c) }))}
           selectedOption={selected}
           disabled={!clips.length}
           onChange={(option) => {
@@ -62,7 +70,7 @@ export function ReplaySection() {
       </PanelSectionRow>
       <PanelSectionRow>
         <ButtonItem layout="below" onClick={save} disabled={playing !== null}>
-          Save last 10 s of game rumble
+          Save last 10 s
         </ButtonItem>
       </PanelSectionRow>
       {MODES.map(({ mode, label }) => (
