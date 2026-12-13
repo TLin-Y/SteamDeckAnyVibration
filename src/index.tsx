@@ -89,6 +89,7 @@ type ReplayMode = "stock" | "enhanced";
 
 interface ClipInfo {
   saved: string;
+  game: string;
   commands: number;
   duration_s: number;
 }
@@ -100,9 +101,9 @@ interface ReplayResult {
   measured?: { average_db: number; peak_db: number; points: number } | null;
 }
 
-const saveClip = callable<[], ClipInfo & { ok: boolean; error?: string }>("save_clip");
-const clipInfo = callable<[], ClipInfo | null>("clip_info");
-const replayClip = callable<[ReplayMode], ReplayResult>("replay_clip");
+const saveClip = callable<[], { ok: boolean; error?: string; clips: ClipInfo[] }>("save_clip");
+const clipList = callable<[], ClipInfo[]>("clip_list");
+const replayClip = callable<[ReplayMode, number], ReplayResult>("replay_clip");
 
 function formatScore(result: ReplayResult) {
   return result.measured
@@ -217,13 +218,14 @@ function Content() {
   const [s, setS] = useState<Settings | null>(current);
   const [capturing, setCapturing] = useState(false);
   const [measuring, setMeasuring] = useState(false);
-  const [clip, setClip] = useState<ClipInfo | null>(null);
+  const [clips, setClips] = useState<ClipInfo[]>([]);
+  const [selectedClip, setSelectedClip] = useState(0);
   const [replaying, setReplaying] = useState<ReplayMode | null>(null);
   const [scores, setScores] = useState<Partial<Record<ReplayMode, ReplayResult>>>({});
 
   useEffect(() => {
-    clipInfo()
-      .then(setClip)
+    clipList()
+      .then(setClips)
       .catch((error) => showError(error));
   }, []);
 
@@ -309,8 +311,11 @@ function Content() {
         showError(result.error ?? "Could not save the clip");
         return;
       }
-      setClip(result);
-      showInfo(`Clip saved: ${result.duration_s} s, ${result.commands} rumble commands`);
+      setClips(result.clips);
+      setSelectedClip(0);
+      setScores({});
+      const newest = result.clips[0];
+      showInfo(`Clip saved: ${newest.game}, ${newest.duration_s} s, ${newest.commands} rumble commands`);
     } catch (error) {
       showError(error);
     }
@@ -319,7 +324,7 @@ function Content() {
   const onReplay = async (mode: ReplayMode) => {
     setReplaying(mode);
     try {
-      const result = await replayClip(mode);
+      const result = await replayClip(mode, selectedClip);
       if (!result.ok) {
         showError(result.error ?? "Replay failed");
       } else {
@@ -460,6 +465,36 @@ function Content() {
           </PanelSectionRow>
         )}
         <PanelSectionRow>
+          <DropdownItem
+            label="Replay clip"
+            description={clips.length ? undefined : "Play a game that rumbles, then save its last 10 s here."}
+            rgOptions={clips.map((c, i) => ({ data: i, label: `${c.game}, ${c.saved.slice(5)} (${c.duration_s} s)` }))}
+            selectedOption={selectedClip}
+            disabled={!clips.length}
+            onChange={(option) => {
+              setSelectedClip(option.data as number);
+              setScores({});
+            }}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={onSaveClip} disabled={replaying !== null}>
+            Save last 10 s of game rumble
+          </ButtonItem>
+        </PanelSectionRow>
+        {(["stock", "enhanced"] as const).map((mode) => (
+          <PanelSectionRow key={mode}>
+            <ButtonItem
+              layout="below"
+              onClick={() => onReplay(mode)}
+              disabled={!clips.length || replaying !== null}
+              description={scores[mode] ? formatScore(scores[mode]) : undefined}
+            >
+              {replaying === mode ? "Playing..." : mode === "stock" ? "Replay stock (Steam only)" : "Replay enhanced (AnyVibration)"}
+            </ButtonItem>
+          </PanelSectionRow>
+        ))}
+        <PanelSectionRow>
           <ButtonItem layout="below" onClick={showGuide}>
             Guide
           </ButtonItem>
@@ -496,33 +531,6 @@ function Content() {
                 Save timeline now (CSV)
               </ButtonItem>
             </PanelSectionRow>
-          </PanelSection>
-          <PanelSection title="Replay (A/B)">
-            <PanelSectionRow>
-              <Field
-                label="Clip"
-                description={
-                  clip ? `${clip.duration_s} s, ${clip.commands} rumble commands (saved ${clip.saved})` : "None yet: play a game that rumbles, then save"
-                }
-              />
-            </PanelSectionRow>
-            <PanelSectionRow>
-              <ButtonItem layout="below" onClick={onSaveClip} disabled={replaying !== null}>
-                Save last 10 s of game rumble
-              </ButtonItem>
-            </PanelSectionRow>
-            {(["stock", "enhanced"] as const).map((mode) => (
-              <PanelSectionRow key={mode}>
-                <ButtonItem
-                  layout="below"
-                  onClick={() => onReplay(mode)}
-                  disabled={!clip || replaying !== null}
-                  description={scores[mode] ? formatScore(scores[mode]) : undefined}
-                >
-                  {replaying === mode ? "Playing..." : mode === "stock" ? "Play stock (Steam only)" : "Play enhanced (AnyVibration)"}
-                </ButtonItem>
-              </PanelSectionRow>
-            ))}
           </PanelSection>
           <PanelSection title="Saved settings">
             {SLOT_INDEXES.map((i) => {

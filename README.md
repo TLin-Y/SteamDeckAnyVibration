@@ -18,6 +18,14 @@ Also from me: [AnyAspectRatio](https://github.com/TLin-Y/SteamAnyAspectRatioMods
 
 Gain is in dB. Go up a few dB at a time to avoid overdriving the motor. Settings are remembered.
 
+## Replay
+
+Compare stock and enhanced vibration with real game rumble, without the game:
+
+1. Play a game that rumbles, open AnyVibration and press **Save last 10 s of game rumble**. The last 3 clips are kept, labelled with the game.
+2. Pick a clip under **Replay clip**.
+3. Press **Replay stock (Steam only)** and **Replay enhanced (AnyVibration)** to feel the difference. With **Measure vibration** on, each shows the measured average and peak.
+
 ## Advanced mode
 
 Turn on **Advanced mode** for the test tools:
@@ -25,7 +33,6 @@ Turn on **Advanced mode** for the test tools:
 - **Play / Stop / View log / View system log / Export timeline (CSV)** (the system log shows Decky's service messages for AnyVibration and the kernel's messages about the controller).
 - **Chart**: always shown in Advanced mode, with the game's rumble (blue) and what AnyVibration sent (orange) next to the measured vibration (green). **Pause** freezes the chart (recording continues), **Fit** scales it to the visible game signal (**Full** shows the fixed range), **5s / 10s / 30s / 60s** zoom, and **Scroll** moves back through the paused minute. Each line shows the stronger side.
 - **Saved data**: the timeline is written to `~/homebrew/logs/AnyVibration/vibration-timeline.csv` (about 4.5 h with Measure on) and the capture to `rumble-capture.log` (about 12 h of play), each with one older file (`.1`). The plugin keeps its log folder under 40 MB.
-- **Replay (A/B)**: **Save last 10 s of game rumble** keeps the most recent 10 s of a game's rumble commands. **Play stock** replays them as Steam sent them, without AnyVibration; **Play enhanced** replays them with AnyVibration responding as in game. With **Measure vibration** on, each replay shows the measured average and peak, so both can be compared.
 - **Saved settings**: 3 slots. Save stores the current Frequency, Gain and LFO; Load brings them back.
 - **Test signal**: Tone (with LFO), Sweep (start to end frequency, to find the strongest spot), Pulse (on/off timings) and Game rumble (the signal games send), with side and duration.
 - **Game rumble capture**: logs what Steam sends to the controller. View capture shows it, with running time, CPU, memory, game rumble count and lag at the top.

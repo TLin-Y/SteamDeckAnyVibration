@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from capture import RumbleCapture
 from haptics import HAPTIC_OFF, HAPTIC_SWEEP, HAPTIC_TONE, Controller, ControllerNotFound
+from games import running_game
 from storage import previous_path
 from timeline import SERIES_INPUT, SERIES_MEASURED, SERIES_OUTPUT, MotionMeter, Timeline, strength_db
 
@@ -26,7 +27,11 @@ CAPTURE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "rumble-capture.log")
 TIMELINE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "vibration-timeline.csv")
 TIMELINE_FLUSH_S = 1
 DISK_BUDGET_BYTES = 40 * 1024 * 1024
-CLIP_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "replay-clip.json")
+CLIPS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "replay-clips.json")
+OLD_CLIP_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "replay-clip.json")
+CLIPS_KEPT = 3
+GAME_LOOKUP_GAP_S = 30
+STEAM_ROOT = os.path.join(decky.DECKY_USER_HOME, ".local", "share", "Steam")
 CLIP_S = 10
 RECENT_RUMBLES_MAX = 4000
 REPLAY_LEAD_S = 0.3
@@ -92,6 +97,8 @@ class Plugin:
         self.enhance_failures = 0
         self.replay_mode = None
         self.recent_rumbles = collections.deque(maxlen=RECENT_RUMBLES_MAX)
+        self.rumble_game = None
+        self.last_game_rumble = 0.0
         self.timeline = Timeline(TIMELINE_FILE)
         self.meter = MotionMeter(self.timeline, log)
         self.flush_task = asyncio.create_task(self._flush_timeline_forever())
@@ -150,7 +157,11 @@ class Plugin:
         self.timeline.add(SERIES_INPUT, 1, strength_db(left))
         self.timeline.add(SERIES_INPUT, 0, strength_db(right))
         if self.replay_mode is None:
-            self.recent_rumbles.append((time.monotonic(), intensity, left, right, left_gain, right_gain))
+            now = time.monotonic()
+            if now - self.last_game_rumble > GAME_LOOKUP_GAP_S:
+                self.rumble_game = running_game(STEAM_ROOT)
+            self.last_game_rumble = now
+            self.recent_rumbles.append((now, intensity, left, right, left_gain, right_gain))
         if self.replay_mode == "stock":
             return True
         if settings.get("enhance") != "tone" and self.replay_mode != "enhanced":
@@ -211,32 +222,40 @@ class Plugin:
         end = events[-1][0]
         clip = [e for e in events if e[0] >= end - CLIP_S]
         start = clip[0][0]
-        data = {"saved": time.strftime("%Y-%m-%d %H:%M:%S"),
-                "events": [[round(t - start, 4), *rest] for t, *rest in clip]}
+        new = {"saved": time.strftime("%Y-%m-%d %H:%M"), "game": self.rumble_game or "Unknown game",
+               "events": [[round(t - start, 4), *rest] for t, *rest in clip]}
+        clips = ([new] + self._load_clips())[:CLIPS_KEPT]
         os.makedirs(decky.DECKY_PLUGIN_SETTINGS_DIR, exist_ok=True)
-        with open(CLIP_FILE, "w") as f:
-            json.dump(data, f)
-        log.info("Saved replay clip: %d rumble commands over %.1f s", len(clip), end - start)
-        return {"ok": True, **self._clip_summary(data)}
+        with open(CLIPS_FILE, "w") as f:
+            json.dump({"clips": clips}, f)
+        log.info("Saved replay clip from %s: %d rumble commands over %.1f s", new["game"], len(clip), end - start)
+        return {"ok": True, "clips": [self._clip_summary(c) for c in clips]}
 
-    def _load_clip(self):
+    def _load_clips(self):
         try:
-            with open(CLIP_FILE) as f:
-                return json.load(f)
-        except (OSError, ValueError):
-            return None
+            with open(CLIPS_FILE) as f:
+                return json.load(f)["clips"]
+        except (OSError, ValueError, KeyError):
+            pass
+        try:
+            with open(OLD_CLIP_FILE) as f:
+                old = json.load(f)
+            return [{"saved": old["saved"][:16], "game": "NINJA GAIDEN Σ2", "events": old["events"]}]
+        except (OSError, ValueError, KeyError):
+            return []
 
     @staticmethod
-    def _clip_summary(data):
-        events = data["events"]
-        return {"saved": data["saved"], "commands": len(events), "duration_s": round(events[-1][0], 1)}
+    def _clip_summary(clip):
+        events = clip["events"]
+        return {"saved": clip["saved"], "game": clip["game"], "commands": len(events),
+                "duration_s": round(events[-1][0], 1)}
 
-    async def clip_info(self):
-        data = self._load_clip()
-        return self._clip_summary(data) if data else None
+    async def clip_list(self):
+        return [self._clip_summary(c) for c in self._load_clips()]
 
-    async def replay_clip(self, mode):
-        data = self._load_clip()
+    async def replay_clip(self, mode, index=0):
+        clips = self._load_clips()
+        data = clips[int(index)] if 0 <= int(index) < len(clips) else None
         if not data:
             return {"ok": False, "error": "No clip saved yet."}
         if self.replay_mode is not None:
