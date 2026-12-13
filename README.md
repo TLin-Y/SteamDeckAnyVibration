@@ -5,8 +5,8 @@
 > **A Decky plugin that makes Steam Deck vibration feel 50–90% stronger, within the hardware's limits.**
 
 - **50–90% stronger** in my testing, and works with the stock motors. A [motor upgrade](#optional-motor-upgrade) adds about 20% more force.
-- **Safe:** software signal processing only. The motor's electrical range and maximum strength stay the same.
-- **One button:** **Find best frequency** tunes it for your Deck's motors automatically.
+- **Safe:** game-sent software signal processing only. The motor's electrical range and maximum strength stay the same.
+- **One button:** **Find best frequency** finds the strongest force for your Deck's motors automatically.
 - Works with any game that rumbles, and any motor.
 
 (Also from me: [SteamAnyAspectRatioMods](https://github.com/TLin-Y/SteamAnyAspectRatioMods), play your favorite games at the aspect ratio you want (32:9 / 21:9 / 16:10 / 4:3 / 3:2 etc.), on the platform you choose.)
