@@ -5,8 +5,8 @@ import { attempt, showError, showInfo } from "../../services/toasts";
 import type { ClipInfo, ReplayMode, ReplayResult } from "../../services/types";
 
 const MODES: { mode: ReplayMode; label: string }[] = [
-  { mode: "stock", label: "Replay stock (Steam only)" },
-  { mode: "enhanced", label: "Replay enhanced (AnyVibration)" },
+  { mode: "stock", label: "Replay stock" },
+  { mode: "enhanced", label: "Replay enhanced" },
 ];
 
 function formatScore(result: ReplayResult) {

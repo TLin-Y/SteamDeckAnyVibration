@@ -26,7 +26,7 @@ Compare stock and enhanced vibration with real game rumble, without the game:
 
 1. Play a game that rumbles, open AnyVibration and press **Save last 10 s of game rumble**. The last 3 clips are kept, labelled with the game.
 2. Pick a clip under **Replay clip**.
-3. Press **Replay stock (Steam only)** and **Replay enhanced (AnyVibration)** to feel the difference. With **Measure vibration** on, each shows the measured average and peak.
+3. Press **Replay stock** and **Replay enhanced** to feel the difference. With **Measure vibration** on, each shows the measured average and peak.
 
 ## Advanced mode
 
