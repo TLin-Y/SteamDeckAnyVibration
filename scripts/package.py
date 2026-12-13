@@ -4,7 +4,15 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = ["main.py", "plugin.json", "package.json", "README.md", "LICENSE", "dist/index.js"]
+FILES = [
+    "main.py",
+    "plugin.json",
+    "package.json",
+    "README.md",
+    "LICENSE",
+    "LICENSE-Decky-Plugin-Template.txt",
+    "dist/index.js",
+]
 PACKAGES = ["capture", "device", "helper", "logger", "utils", "vibration"]
 
 

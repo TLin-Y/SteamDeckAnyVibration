@@ -3,3 +3,9 @@ dist/
 out/
 __pycache__/
 *.zip
+
+# Local dev only
+TODO.md
+deploy-deck.bat
+scripts/deploy-deck.ps1
+scripts/analyze_timeline.py
