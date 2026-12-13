@@ -22,13 +22,25 @@ export function TuningSection({ settings, update }: Props) {
           onChange={(enabled: boolean) => update({ enhance: enabled }, true)}
         />
       </PanelSectionRow>
-      <SettingSlider settings={settings} update={update} name="freq" label="Frequency" min={10} max={1000} step={5} unit=" Hz" />
-      <SettingSlider settings={settings} update={update} name="gain_db" label="Gain" min={-24} max={24} step={1} unit=" dB" />
       <PanelSectionRow>
-        <ButtonItem layout="below" onClick={() => showFindFrequency(useFrequency)}>
-          Find best frequency
-        </ButtonItem>
+        <ToggleField
+          label="Keep stock frequency"
+          description="Only adds gain to the game's own rumble."
+          checked={settings.stock_freq}
+          onChange={(on: boolean) => update({ stock_freq: on }, true)}
+        />
       </PanelSectionRow>
+      {!settings.stock_freq && (
+        <SettingSlider settings={settings} update={update} name="freq" label="Frequency" min={10} max={1000} step={5} unit=" Hz" />
+      )}
+      <SettingSlider settings={settings} update={update} name="gain_db" label="Gain" min={-24} max={24} step={1} unit=" dB" />
+      {!settings.stock_freq && (
+        <PanelSectionRow>
+          <ButtonItem layout="below" onClick={() => showFindFrequency(useFrequency)}>
+            Find best frequency
+          </ButtonItem>
+        </PanelSectionRow>
+      )}
     </PanelSection>
   );
 }

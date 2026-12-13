@@ -25,6 +25,8 @@
 2. Place the Deck flat on a desk and press **Find best frequency**. Try 5 Hz either side by hand too (**X** plays the current setting).
 3. Raise **Gain** a few dB at a time if you want it stronger.
 
+Prefer the stock rumble feel? Tick **Keep stock frequency**: the game's own rumble plays with only **Gain** added.
+
 - Diagnostic tools are built in with ultra-low overhead (<1% CPU), though please still make sure to disable any profiling once you're done.
 
 <img src="screenshots/find-start.png" width="480" alt="Find best frequency: place the Deck on a desk">

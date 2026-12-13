@@ -13,7 +13,7 @@ import type {
 
 // Must match "name" in plugin.json and PLUGIN_NAME in helper/__init__.py.
 export const PLUGIN_NAME = "AnyVibration";
-export const PLUGIN_VERSION = "1.0";
+export const PLUGIN_VERSION = "1.1";
 
 export const loadSettings = callable<[], Partial<Settings>>("load_settings");
 export const saveSettings = callable<[Settings], Result>("save_settings");

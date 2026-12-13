@@ -55,6 +55,18 @@ class EnhancerTests(unittest.TestCase):
         enhancer.handle(Rumble(1, 8000, 30000, 30000, 5, 5))
         self.assertEqual(sorted(tones), sorted([LEFT, RIGHT]))
 
+    def test_stock_frequency_resends_the_rumble_with_gain_and_skips_its_copy(self) -> None:
+        sent = []
+        controller = types.SimpleNamespace(rumble=lambda *args: sent.append(args))
+        handle = types.SimpleNamespace(get=lambda: controller, reset=lambda: None)
+        timeline = types.SimpleNamespace(add=lambda *args: None)
+        settings = {"enhance": True, "stock_freq": True, "gain_db": 22}
+        enhancer = Enhancer(handle, timeline, lambda: settings, logging.getLogger("test"))
+        self.assertTrue(enhancer.handle(Rumble(1, 8000, 29491, 52428, 5, 5)))
+        self.assertEqual(sent, [(29491, 52428, 27, 27, 1, 8000)])
+        self.assertFalse(enhancer.handle(Rumble(1, 8000, 29491, 52428, 27, 27)))
+        self.assertEqual(len(sent), 1)
+
 
 class FinderTests(unittest.TestCase):
     BENCHMARK = {110: -26.3, 115: -24.4, 120: -22.9, 125: -20.9, 130: -23.6, 135: -24.8, 140: -26.3}

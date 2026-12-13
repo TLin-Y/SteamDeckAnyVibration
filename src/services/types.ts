@@ -5,6 +5,7 @@ export type LogKind = "plugin" | "system" | "capture";
 
 export interface Settings {
   enhance: boolean;
+  stock_freq: boolean;
   freq: number;
   gain_db: number;
   advanced: boolean;

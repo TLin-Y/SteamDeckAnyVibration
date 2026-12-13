@@ -4,6 +4,7 @@ from pathlib import Path
 
 DEFAULTS = {
     "enhance": False,
+    "stock_freq": False,
     "freq": 125,
     "gain_db": 0,
     "lfo_freq": 0,
