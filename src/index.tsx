@@ -16,6 +16,7 @@ import { callable, definePlugin, toaster } from "@decky/api";
 import { useEffect, useState } from "react";
 import { MdVibration } from "react-icons/md";
 import { TimelineChart, type TimelinePoint } from "./TimelineChart";
+import { startFindFrequency } from "./FindFrequency";
 
 const PLUGIN_NAME = "AnyVibration";
 const PLUGIN_VERSION = "0.1";
@@ -150,6 +151,10 @@ function showGuide() {
         <div style={{ fontSize: "0.9em", lineHeight: 1.4 }}>
           <p style={{ margin: "0 0 0.4em" }}>
             <b>Find your motor's strongest frequency</b>
+          </p>
+          <p style={{ margin: "0 0 0.4em" }}>
+            Easiest: press Find best frequency with the Deck flat on a desk. It measures every frequency and suggests
+            the strongest; then try 5 Hz either side by hand. To do it by hand instead:
           </p>
           <ol style={{ margin: "0 0 0.8em", paddingLeft: "1.4em" }}>
             <li>Turn on Enhance vibration signal and Measure vibration.</li>
@@ -451,6 +456,20 @@ function Content() {
         </PanelSectionRow>
         {slider("freq", "Frequency", 10, 1000, 5, " Hz")}
         {slider("gain_db", "Gain", -24, 24, 1, " dB")}
+        <PanelSectionRow>
+          <ButtonItem
+            layout="below"
+            onClick={() =>
+              startFindFrequency((hz) => {
+                set("freq", hz);
+                flushSave();
+                showInfo(`Frequency set to ${hz} Hz`);
+              }, showError)
+            }
+          >
+            Find best frequency
+          </ButtonItem>
+        </PanelSectionRow>
         <PanelSectionRow>
           <ToggleField
             label="Measure vibration"

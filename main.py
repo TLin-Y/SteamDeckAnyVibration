@@ -3,6 +3,7 @@ import collections
 import glob
 import json
 import logging
+import statistics
 import math
 import os
 import subprocess
@@ -36,6 +37,16 @@ CLIP_S = 10
 RECENT_RUMBLES_MAX = 4000
 REPLAY_LEAD_S = 0.3
 REPLAY_TAIL_S = 0.4
+FIND_MIN_HZ = 40
+FIND_MAX_HZ = 300
+FIND_COARSE_STEP_HZ = 10
+FIND_FINE_STEP_HZ = 5
+FIND_FINE_REPEATS = 2
+FIND_FINE_TONES = 5 * FIND_FINE_REPEATS
+FIND_TONE_MS = 600
+FIND_SETTLE_S = 0.25
+FIND_GAP_S = 0.35
+FIND_WARMUP_S = 0.5
 LOG_FILE_MAX_BYTES = 256 * 1024
 DECKY_LOGS_KEPT = 3
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
@@ -99,6 +110,8 @@ class Plugin:
         self.recent_rumbles = collections.deque(maxlen=RECENT_RUMBLES_MAX)
         self.rumble_game = None
         self.last_game_rumble = 0.0
+        self.finder = {"state": "idle"}
+        self.finder_task = None
         self.timeline = Timeline(TIMELINE_FILE)
         self.meter = MotionMeter(self.timeline, log)
         self.flush_task = asyncio.create_task(self._flush_timeline_forever())
@@ -106,6 +119,7 @@ class Plugin:
         self._apply_capture()
 
     async def _unload(self):
+        await self.cancel_find_frequency()
         self.meter.stop()
         self.capture.stop()
         self.flush_task.cancel()
@@ -187,6 +201,71 @@ class Plugin:
             if self.enhance_failures == 1 or self.enhance_failures % 100 == 0:
                 log.exception("Enhance failed (%d times so far)", self.enhance_failures)
         return True
+
+    async def start_find_frequency(self):
+        if self.finder_task and not self.finder_task.done():
+            return {"ok": False, "error": "Already running."}
+        await self.stop()
+        coarse = list(range(FIND_MIN_HZ, FIND_MAX_HZ + 1, FIND_COARSE_STEP_HZ))
+        self.finder = {"state": "running", "done": 0, "total": len(coarse) + FIND_FINE_TONES,
+                       "frequency": None, "results": [], "best": None, "error": None}
+        self.finder_task = asyncio.create_task(self._find_frequency(coarse))
+        return {"ok": True}
+
+    async def find_status(self):
+        return self.finder
+
+    async def cancel_find_frequency(self):
+        if self.finder_task and not self.finder_task.done():
+            self.finder_task.cancel()
+
+    async def _measure_tone(self, freq):
+        self.finder["frequency"] = freq
+        controller = self._get_controller()
+        for side in (0, 1):
+            controller.haptic(side, HAPTIC_TONE, freq=freq, duration_ms=FIND_TONE_MS, gain_db=0)
+        started = time.monotonic()
+        await asyncio.sleep(FIND_TONE_MS / 1000)
+        values = [p[3] for p in self.timeline.since(started + FIND_SETTLE_S)
+                  if p[1] == SERIES_MEASURED and p[3] is not None and p[0] <= started + FIND_TONE_MS / 1000]
+        await asyncio.sleep(FIND_GAP_S)
+        self.finder["done"] += 1
+        return statistics.median(values) if values else None
+
+    async def _find_frequency(self, coarse):
+        was_measuring = self.meter.running
+        self.meter.start()
+        measured = {}
+        try:
+            await asyncio.sleep(FIND_WARMUP_S)
+            for freq in coarse:
+                measured.setdefault(freq, []).append(await self._measure_tone(freq))
+            coarse_peak = max((f for f in coarse if measured[f][0] is not None), key=lambda f: measured[f][0])
+            fine = [f for f in range(coarse_peak - 10, coarse_peak + 11, FIND_FINE_STEP_HZ) if FIND_MIN_HZ <= f <= FIND_MAX_HZ]
+            for _ in range(FIND_FINE_REPEATS):
+                for freq in fine:
+                    measured.setdefault(freq, []).append(await self._measure_tone(freq))
+            curve = {f: statistics.median(v for v in vals if v is not None)
+                     for f, vals in measured.items() if any(v is not None for v in vals)}
+            peak = max(curve, key=curve.get)
+            best = float(peak)
+            left, right = curve.get(peak - FIND_FINE_STEP_HZ), curve.get(peak + FIND_FINE_STEP_HZ)
+            if left is not None and right is not None and left - 2 * curve[peak] + right < 0:
+                best = peak + FIND_FINE_STEP_HZ * (left - right) / (2 * (left - 2 * curve[peak] + right))
+            best = int(FIND_FINE_STEP_HZ * round(best / FIND_FINE_STEP_HZ))
+            self.finder.update(state="done", best=best, results=sorted([f, round(v, 1)] for f, v in curve.items()))
+            log.info("Find best frequency: %d Hz (curve %s)", best, self.finder["results"])
+        except asyncio.CancelledError:
+            self.finder["state"] = "cancelled"
+            if self.controller is not None:
+                self.controller.stop()
+            raise
+        except Exception as e:
+            log.exception("Find best frequency failed")
+            self.finder.update(state="error", error=f"{type(e).__name__}: {e}")
+        finally:
+            if not was_measuring:
+                self.meter.stop()
 
     async def set_measure(self, enabled):
         if enabled:
