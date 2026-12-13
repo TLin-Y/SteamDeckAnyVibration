@@ -16,6 +16,7 @@ FILTER = f"(cmd == 0xeb || cmd == 0xea || cmd == 0x8f) && rtype == {HID_FEATURE_
 POLL_MS = 500
 RESTART_DELAYS_S = (1, 2, 5, 10, 30)
 CAPTURE_LOG_MAX_BYTES = 2 * 1024 * 1024
+TRACE_BUFFER_KB_PER_CPU = 32
 
 COMMANDS = {0x8F: "pulse", 0xEA: "haptic", 0xEB: "rumble"}
 HAPTIC_KINDS = {0: "off", 1: "tick", 2: "click", 3: "tone", 4: "rumble", 5: "noise", 6: "script", 7: "sweep"}
@@ -65,6 +66,7 @@ def _install_probe():
     _write(f"{TRACING}/kprobe_events", PROBE + "\n", append=True)
     os.mkdir(INSTANCE)
     _write(f"{INSTANCE}/trace_clock", "mono")
+    _write(f"{INSTANCE}/buffer_size_kb", str(TRACE_BUFFER_KB_PER_CPU))
     _write(f"{INSTANCE}/events/{GROUP}/{EVENT}/filter", FILTER)
     _write(f"{INSTANCE}/events/{GROUP}/{EVENT}/enable", "1")
 

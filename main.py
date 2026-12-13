@@ -1,4 +1,5 @@
 import asyncio
+import glob
 import json
 import logging
 import math
@@ -22,6 +23,7 @@ LOG_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "plugin.log")
 CAPTURE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "rumble-capture.log")
 TIMELINE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "timeline.csv")
 LOG_FILE_MAX_BYTES = 256 * 1024
+DECKY_LOGS_KEPT = 3
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
 RUMBLE_REFRESH_S = 0.05
 STEAM_GAME_RUMBLE = 1
@@ -32,6 +34,15 @@ MIN_GAIN_DB = -60
 log = logging.getLogger("AnyVibration")
 
 
+def prune_decky_logs():
+    dated = sorted(glob.glob(os.path.join(glob.escape(decky.DECKY_PLUGIN_LOG_DIR), "????-??-?? ??.??.??.log")))
+    for old in dated[:-DECKY_LOGS_KEPT]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+
+
 def setup_log():
     if log.handlers:
         return
@@ -40,6 +51,8 @@ def setup_log():
     handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
     log.addHandler(handler)
     log.setLevel(logging.INFO)
+    log.propagate = False
+    prune_decky_logs()
     threading.excepthook = lambda a: log.error("Uncaught error in thread %s", a.thread.name if a.thread else "?", exc_info=(a.exc_type, a.exc_value, a.exc_traceback))
 
 
