@@ -1,7 +1,6 @@
 import { DialogButton, Focusable, SliderField } from "@decky/ui";
 import { useEffect, useState } from "react";
-
-export type TimelinePoint = [number, number, number, number | null];
+import type { Timeline, TimelinePoint } from "../../services/types";
 
 interface Scale {
   top: number;
@@ -74,7 +73,7 @@ function stepPath(steps: Step[], end: number, x: (t: number) => number, scale: S
     .join("");
 }
 
-export function TimelineChart({ fetch }: { fetch: (since: number) => Promise<{ now: number; points: TimelinePoint[] }> }) {
+export function TimelineChart({ fetch }: { fetch: (since: number) => Promise<Timeline> }) {
   const [, setRevision] = useState(0);
   const redraw = () => setRevision((r) => r + 1);
 

@@ -1,21 +1,10 @@
 import { ConfirmModal, DialogButton, Focusable, ModalRoot, ProgressBarWithInfo, showModal } from "@decky/ui";
-import { callable } from "@decky/api";
 import { useEffect, useState } from "react";
+import { cancelFindFrequency, findStatus, startFindFrequency } from "../../services/callables";
+import { attempt } from "../../services/toasts";
+import type { FinderStatus } from "../../services/types";
 
-interface FinderStatus {
-  state: "idle" | "running" | "done" | "cancelled" | "error";
-  done?: number;
-  total?: number;
-  frequency?: number | null;
-  results?: [number, number][];
-  best?: number | null;
-  error?: string | null;
-}
-
-const startFind = callable<[], { ok: boolean; error?: string }>("start_find_frequency");
-const findStatus = callable<[], FinderStatus>("find_status");
-const cancelFind = callable<[], void>("cancel_find_frequency");
-
+const POLL_MS = 300;
 const CURVE_W = 360;
 const CURVE_H = 90;
 
@@ -60,7 +49,7 @@ function FindProgressModal({ closeModal, onUse }: { closeModal?: () => void; onU
       } catch (error) {
         console.error("Find status failed:", error);
       }
-    }, 300);
+    }, POLL_MS);
     return () => {
       alive = false;
       window.clearInterval(timer);
@@ -68,7 +57,7 @@ function FindProgressModal({ closeModal, onUse }: { closeModal?: () => void; onU
   }, []);
 
   const cancel = () => {
-    cancelFind().catch(() => undefined);
+    cancelFindFrequency().catch((error) => console.error("Cancel failed:", error));
     closeModal?.();
   };
 
@@ -120,7 +109,7 @@ function FindProgressModal({ closeModal, onUse }: { closeModal?: () => void; onU
   );
 }
 
-export function startFindFrequency(onUse: (hz: number) => void, onError: (error: unknown) => void) {
+export function showFindFrequency(onUse: (hz: number) => void) {
   showModal(
     <ConfirmModal
       strTitle="Find best frequency"
@@ -128,15 +117,8 @@ export function startFindFrequency(onUse: (hz: number) => void, onError: (error:
       strOKButtonText="Start"
       strCancelButtonText="Cancel"
       onOK={async () => {
-        try {
-          const result = await startFind();
-          if (!result.ok) {
-            onError(result.error ?? "Could not start");
-            return;
-          }
+        if (await attempt(startFindFrequency, "Could not start")) {
           showModal(<FindProgressModal onUse={onUse} />);
-        } catch (error) {
-          onError(error);
         }
       }}
     />,
