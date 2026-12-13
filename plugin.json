@@ -7,6 +7,6 @@
   "publish": {
     "tags": ["controller", "haptics"],
     "description": "Stronger, tunable Steam Deck vibration: plays game rumble at the frequency and gain you choose.",
-    "image": ""
+    "image": "https://raw.githubusercontent.com/TLin-Y/SteamDeckAnyVibration/main/screenshots/panel.png"
   }
 }

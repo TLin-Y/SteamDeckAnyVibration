@@ -1,4 +1,4 @@
-import { ConfirmModal, DialogButton, Focusable, ModalRoot, ProgressBarWithInfo, showModal } from "@decky/ui";
+import { ConfirmModal, DialogButton, Focusable, ModalRoot, ProgressBar, showModal } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { cancelFindFrequency, findStatus, startFindFrequency } from "../../services/callables";
 import { attempt } from "../../services/toasts";
@@ -67,10 +67,12 @@ function FindProgressModal({ closeModal, onUse }: { closeModal?: () => void; onU
     <ModalRoot closeModal={running ? cancel : closeModal} onCancel={running ? cancel : closeModal} bDisableBackgroundDismiss>
       <div style={{ fontSize: "1.2em", fontWeight: 600, marginBottom: "10px" }}>Find best frequency</div>
       {running && (
-        <ProgressBarWithInfo
-          nProgress={(100 * (status.done ?? 0)) / Math.max(status.total ?? 1, 1)}
-          sOperationText={status.frequency ? `Playing ${status.frequency} Hz. Keep the Deck still on the desk.` : "Starting..."}
-        />
+        <div>
+          <div style={{ marginBottom: "8px" }}>
+            {status.frequency ? `Playing ${status.frequency} Hz. Keep the Deck still on the desk.` : "Starting..."}
+          </div>
+          <ProgressBar nProgress={(100 * (status.done ?? 0)) / Math.max(status.total ?? 1, 1)} />
+        </div>
       )}
       {status.state === "done" && best !== null && (
         <div>
