@@ -1,7 +1,9 @@
 import {
   ButtonItem,
   ConfirmModal,
+  DialogButton,
   DropdownItem,
+  Field,
   Focusable,
   PanelSection,
   PanelSectionRow,
@@ -22,6 +24,16 @@ type Mode = "tone" | "sweep" | "pulse" | "rumble";
 type Side = "both" | "left" | "right";
 type Enhance = "off" | "tone";
 
+interface Slot {
+  freq: number;
+  gain_db: number;
+  lfo_freq: number;
+  lfo_depth: number;
+}
+
+const SLOT_INDEXES = [0, 1, 2];
+const SLOT_BUTTON = { minWidth: 0, padding: "6px 12px" };
+
 interface Settings {
   mode: Mode;
   side: Side;
@@ -38,6 +50,7 @@ interface Settings {
   rumble_high: number;
   enhance: Enhance;
   advanced: boolean;
+  slots: (Slot | null)[];
 }
 
 const DEFAULTS: Settings = {
@@ -56,6 +69,7 @@ const DEFAULTS: Settings = {
   rumble_high: 100,
   enhance: "off",
   advanced: false,
+  slots: [null, null, null],
 };
 
 const loadSettings = callable<[], Partial<Settings>>("load_settings");
@@ -124,6 +138,10 @@ function showGuide() {
       }
     />,
   );
+}
+
+function showInfo(body: string) {
+  toaster.toast({ title: PLUGIN_NAME, body });
 }
 
 function showError(error: unknown) {
@@ -195,12 +213,31 @@ function Content() {
     return null;
   }
 
-  const set = <K extends keyof Settings>(key: K, value: Settings[K]) => {
-    current = { ...(current ?? s), [key]: value };
+  const update = (patch: Partial<Settings>) => {
+    current = { ...(current ?? s), ...patch };
     unsaved = true;
     window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(flushSave, SAVE_DELAY_MS);
     setS(current);
+  };
+
+  const set = <K extends keyof Settings>(key: K, value: Settings[K]) => update({ [key]: value } as Partial<Settings>);
+
+  const saveSlot = (i: number) => {
+    const slots = [...s.slots];
+    slots[i] = { freq: s.freq, gain_db: s.gain_db, lfo_freq: s.lfo_freq, lfo_depth: s.lfo_depth };
+    update({ slots });
+    flushSave();
+    showInfo(`Saved to slot ${i + 1}: ${s.freq} Hz, ${s.gain_db} dB`);
+  };
+
+  const loadSlot = (i: number) => {
+    const slot = s.slots[i];
+    if (slot) {
+      update(slot);
+      flushSave();
+      showInfo(`Loaded slot ${i + 1}: ${slot.freq} Hz, ${slot.gain_db} dB`);
+    }
   };
 
   const onPlay = async () => {
@@ -341,6 +378,30 @@ function Content() {
                 View system log
               </ButtonItem>
             </PanelSectionRow>
+          </PanelSection>
+          <PanelSection title="Saved settings">
+            {SLOT_INDEXES.map((i) => {
+              const slot = s.slots[i];
+              return (
+                <PanelSectionRow key={i}>
+                  <Field
+                    label={`Slot ${i + 1}`}
+                    description={slot ? `${slot.freq} Hz, ${slot.gain_db} dB${slot.lfo_depth ? `, LFO ${slot.lfo_freq} Hz` : ""}` : "Empty"}
+                    childrenLayout="inline"
+                    childrenContainerWidth="min"
+                  >
+                    <Focusable style={{ display: "flex", gap: "6px" }}>
+                      <DialogButton style={SLOT_BUTTON} disabled={!slot} onClick={() => loadSlot(i)}>
+                        Load
+                      </DialogButton>
+                      <DialogButton style={SLOT_BUTTON} onClick={() => saveSlot(i)}>
+                        Save
+                      </DialogButton>
+                    </Focusable>
+                  </Field>
+                </PanelSectionRow>
+              );
+            })}
           </PanelSection>
           <PanelSection title="Test signal">
             <PanelSectionRow>
