@@ -85,6 +85,31 @@ const getTimeline = callable<[number], { now: number; points: TimelinePoint[]; m
 const setMeasure = callable<[boolean], { running: boolean; error: string | null }>("set_measure");
 const exportTimeline = callable<[], { path: string }>("export_timeline");
 
+type ReplayMode = "stock" | "enhanced";
+
+interface ClipInfo {
+  saved: string;
+  commands: number;
+  duration_s: number;
+}
+
+interface ReplayResult {
+  ok: boolean;
+  error?: string;
+  duration_s?: number;
+  measured?: { average_db: number; peak_db: number; points: number } | null;
+}
+
+const saveClip = callable<[], ClipInfo & { ok: boolean; error?: string }>("save_clip");
+const clipInfo = callable<[], ClipInfo | null>("clip_info");
+const replayClip = callable<[ReplayMode], ReplayResult>("replay_clip");
+
+function formatScore(result: ReplayResult) {
+  return result.measured
+    ? `Measured: average ${result.measured.average_db} dB, peak ${result.measured.peak_db} dB`
+    : "Played. Turn on Measure vibration to get a score.";
+}
+
 const LOG_TITLES = {
   plugin: "Plugin log (latest lines)",
   system: "System log (this boot)",
@@ -192,6 +217,15 @@ function Content() {
   const [s, setS] = useState<Settings | null>(current);
   const [capturing, setCapturing] = useState(false);
   const [measuring, setMeasuring] = useState(false);
+  const [clip, setClip] = useState<ClipInfo | null>(null);
+  const [replaying, setReplaying] = useState<ReplayMode | null>(null);
+  const [scores, setScores] = useState<Partial<Record<ReplayMode, ReplayResult>>>({});
+
+  useEffect(() => {
+    clipInfo()
+      .then(setClip)
+      .catch((error) => showError(error));
+  }, []);
 
   useEffect(() => {
     getTimeline(0)
@@ -265,6 +299,36 @@ function Content() {
       }
     } catch (error) {
       showError(error);
+    }
+  };
+
+  const onSaveClip = async () => {
+    try {
+      const result = await saveClip();
+      if (!result.ok) {
+        showError(result.error ?? "Could not save the clip");
+        return;
+      }
+      setClip(result);
+      showInfo(`Clip saved: ${result.duration_s} s, ${result.commands} rumble commands`);
+    } catch (error) {
+      showError(error);
+    }
+  };
+
+  const onReplay = async (mode: ReplayMode) => {
+    setReplaying(mode);
+    try {
+      const result = await replayClip(mode);
+      if (!result.ok) {
+        showError(result.error ?? "Replay failed");
+      } else {
+        setScores((prev) => ({ ...prev, [mode]: result }));
+      }
+    } catch (error) {
+      showError(error);
+    } finally {
+      setReplaying(null);
     }
   };
 
@@ -432,6 +496,33 @@ function Content() {
                 Save timeline now (CSV)
               </ButtonItem>
             </PanelSectionRow>
+          </PanelSection>
+          <PanelSection title="Replay (A/B)">
+            <PanelSectionRow>
+              <Field
+                label="Clip"
+                description={
+                  clip ? `${clip.duration_s} s, ${clip.commands} rumble commands (saved ${clip.saved})` : "None yet: play a game that rumbles, then save"
+                }
+              />
+            </PanelSectionRow>
+            <PanelSectionRow>
+              <ButtonItem layout="below" onClick={onSaveClip} disabled={replaying !== null}>
+                Save last 10 s of game rumble
+              </ButtonItem>
+            </PanelSectionRow>
+            {(["stock", "enhanced"] as const).map((mode) => (
+              <PanelSectionRow key={mode}>
+                <ButtonItem
+                  layout="below"
+                  onClick={() => onReplay(mode)}
+                  disabled={!clip || replaying !== null}
+                  description={scores[mode] ? formatScore(scores[mode]) : undefined}
+                >
+                  {replaying === mode ? "Playing..." : mode === "stock" ? "Play stock (Steam only)" : "Play enhanced (AnyVibration)"}
+                </ButtonItem>
+              </PanelSectionRow>
+            ))}
           </PanelSection>
           <PanelSection title="Saved settings">
             {SLOT_INDEXES.map((i) => {

@@ -60,9 +60,9 @@ class Controller:
         )
         self._send(ID_TRIGGER_HAPTIC_CMD, payload)
 
-    def rumble(self, low, high, left_gain_db=0, right_gain_db=0):
+    def rumble(self, low, high, left_gain_db=0, right_gain_db=0, kind=0, intensity=0xFFFF):
         payload = struct.pack(
-            "<BHHHbb", 0, 0xFFFF, _clamp(low, 0, 0xFFFF), _clamp(high, 0, 0xFFFF),
+            "<BHHHbb", kind, _clamp(intensity, 0, 0xFFFF), _clamp(low, 0, 0xFFFF), _clamp(high, 0, 0xFFFF),
             _clamp(left_gain_db, -127, 127), _clamp(right_gain_db, -127, 127),
         )
         self._send(ID_TRIGGER_RUMBLE_CMD, payload)

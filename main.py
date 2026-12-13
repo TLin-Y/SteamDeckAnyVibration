@@ -1,4 +1,5 @@
 import asyncio
+import collections
 import glob
 import json
 import logging
@@ -17,7 +18,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from capture import RumbleCapture
 from haptics import HAPTIC_OFF, HAPTIC_SWEEP, HAPTIC_TONE, Controller, ControllerNotFound
 from storage import previous_path
-from timeline import SERIES_INPUT, SERIES_OUTPUT, MotionMeter, Timeline, strength_db
+from timeline import SERIES_INPUT, SERIES_MEASURED, SERIES_OUTPUT, MotionMeter, Timeline, strength_db
 
 SETTINGS_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "settings.json")
 LOG_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "plugin.log")
@@ -25,6 +26,11 @@ CAPTURE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "rumble-capture.log")
 TIMELINE_FILE = os.path.join(decky.DECKY_PLUGIN_LOG_DIR, "vibration-timeline.csv")
 TIMELINE_FLUSH_S = 1
 DISK_BUDGET_BYTES = 40 * 1024 * 1024
+CLIP_FILE = os.path.join(decky.DECKY_PLUGIN_SETTINGS_DIR, "replay-clip.json")
+CLIP_S = 10
+RECENT_RUMBLES_MAX = 4000
+REPLAY_LEAD_S = 0.3
+REPLAY_TAIL_S = 0.4
 LOG_FILE_MAX_BYTES = 256 * 1024
 DECKY_LOGS_KEPT = 3
 SIDE_IDS = {"right": (0,), "left": (1,), "both": (0, 1)}
@@ -84,6 +90,8 @@ class Plugin:
         self.capture = RumbleCapture(CAPTURE_FILE)
         self.capture.on_rumble = self._enhance
         self.enhance_failures = 0
+        self.replay_mode = None
+        self.recent_rumbles = collections.deque(maxlen=RECENT_RUMBLES_MAX)
         self.timeline = Timeline(TIMELINE_FILE)
         self.meter = MotionMeter(self.timeline, log)
         self.flush_task = asyncio.create_task(self._flush_timeline_forever())
@@ -141,7 +149,11 @@ class Plugin:
             return False
         self.timeline.add(SERIES_INPUT, 1, strength_db(left))
         self.timeline.add(SERIES_INPUT, 0, strength_db(right))
-        if settings.get("enhance") != "tone":
+        if self.replay_mode is None:
+            self.recent_rumbles.append((time.monotonic(), intensity, left, right, left_gain, right_gain))
+        if self.replay_mode == "stock":
+            return True
+        if settings.get("enhance") != "tone" and self.replay_mode != "enhanced":
             return True
         try:
             controller = self._get_controller()
@@ -191,6 +203,75 @@ class Plugin:
                 self.timeline.flush()
             except OSError:
                 log.exception("Timeline write failed")
+
+    async def save_clip(self):
+        events = list(self.recent_rumbles)
+        if not events:
+            return {"ok": False, "error": "No game rumble recorded yet. Play a game that rumbles first."}
+        end = events[-1][0]
+        clip = [e for e in events if e[0] >= end - CLIP_S]
+        start = clip[0][0]
+        data = {"saved": time.strftime("%Y-%m-%d %H:%M:%S"),
+                "events": [[round(t - start, 4), *rest] for t, *rest in clip]}
+        os.makedirs(decky.DECKY_PLUGIN_SETTINGS_DIR, exist_ok=True)
+        with open(CLIP_FILE, "w") as f:
+            json.dump(data, f)
+        log.info("Saved replay clip: %d rumble commands over %.1f s", len(clip), end - start)
+        return {"ok": True, **self._clip_summary(data)}
+
+    def _load_clip(self):
+        try:
+            with open(CLIP_FILE) as f:
+                return json.load(f)
+        except (OSError, ValueError):
+            return None
+
+    @staticmethod
+    def _clip_summary(data):
+        events = data["events"]
+        return {"saved": data["saved"], "commands": len(events), "duration_s": round(events[-1][0], 1)}
+
+    async def clip_info(self):
+        data = self._load_clip()
+        return self._clip_summary(data) if data else None
+
+    async def replay_clip(self, mode):
+        data = self._load_clip()
+        if not data:
+            return {"ok": False, "error": "No clip saved yet."}
+        if self.replay_mode is not None:
+            return {"ok": False, "error": "A replay is already playing."}
+        await self.stop()
+        self.replay_mode = mode
+        loop = asyncio.get_running_loop()
+        try:
+            self.capture.start()
+            controller = self._get_controller()
+            started = time.monotonic()
+            t0 = loop.time() + REPLAY_LEAD_S
+            for offset, intensity, left, right, left_gain, right_gain in data["events"]:
+                await asyncio.sleep(max(0.0, t0 + offset - loop.time()))
+                controller.rumble(left, right, left_gain, right_gain, kind=STEAM_GAME_RUMBLE, intensity=intensity)
+            await asyncio.sleep(REPLAY_TAIL_S)
+            controller.rumble(0, 0, kind=STEAM_GAME_RUMBLE, intensity=data["events"][-1][1])
+            await asyncio.sleep(REPLAY_TAIL_S)
+            finished = time.monotonic()
+        except Exception as e:
+            self.controller = None
+            log.exception("Replay failed")
+            return {"ok": False, "error": f"{type(e).__name__}: {e}"}
+        finally:
+            self.replay_mode = None
+            self._apply_capture()
+        measured = [p[3] for p in self.timeline.since(started) if p[1] == SERIES_MEASURED and p[0] <= finished]
+        measured = [v for v in measured if v is not None]
+        result = {"ok": True, "mode": mode, "duration_s": round(finished - started, 1), "measured": None}
+        if measured:
+            energy = sum(10 ** (v / 10) for v in measured) / len(measured)
+            result["measured"] = {"average_db": round(10 * math.log10(energy), 1), "peak_db": max(measured),
+                                  "points": len(measured)}
+        log.info("Replay %s finished: %s", mode, result["measured"])
+        return result
 
     async def read_system_log(self, max_lines):
         sections = [
