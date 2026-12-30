@@ -4,7 +4,7 @@
 
 > **A Decky plugin that makes vibration stronger or weaker on the Steam Deck, ArmadaOS handhelds, and Bluetooth and USB controllers.**
 
-- **50–90% stronger on the Steam Deck** in my testing, and works with the stock motors. A [motor upgrade](#optional-steam-deck-motor-upgrade) adds about 20% more force.
+- **50–90% stronger or weaker on the Steam Deck** in my testing, and works with the stock motors. A [motor upgrade](#optional-steam-deck-motor-upgrade) adds about 20% more force.
 - **Safe:** game-sent software signal processing only. The motor's electrical range and maximum strength stay the same. (Like a global vibration slider that works across all games, even when there's no built-in option.)
 - **One button (Steam Deck):** **Find best frequency** finds the strongest force for your Deck's motors automatically.
 - **Every controller has its own Gain:** turn a weak one up, or a loud one down.

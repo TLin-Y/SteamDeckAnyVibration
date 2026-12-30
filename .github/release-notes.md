@@ -2,7 +2,7 @@
 
 **AnyVibration**:
 - A global vibration slider that works across all games, stronger or weaker, even when there's no built-in option.
-- Steam Deck vibration feels **50–90% stronger**, within the hardware's limits. Works with the **stock** motors or **any** replacement motor.
+- Steam Deck vibration feels **50–90% stronger or weaker**, within the hardware's limits. Works with the **stock** motors or **any** replacement motor.
 
 New in 1.3.0:
 - **ArmadaOS handhelds:** tested on the Retroid Pocket Nova. Others like the AYN Odin and Thor should work, but I haven't tested them.
