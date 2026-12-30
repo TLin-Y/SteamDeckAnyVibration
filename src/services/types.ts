@@ -3,6 +3,24 @@ export type Side = "both" | "left" | "right";
 export type ReplayMode = "stock" | "enhanced";
 export type LogKind = "plugin" | "system" | "capture";
 
+/** An external controller: Steam's current number for it, its vendor:product id and what the panel remembers it by. */
+export interface ExternalPad {
+  id: string;
+  index: number;
+  key: string;
+  name: string;
+}
+
+export interface ExternalPads {
+  pads: ExternalPad[];
+  silent: string[];
+}
+
+export interface PadSettings {
+  enhance: boolean;
+  gain_db: number;
+}
+
 export interface Settings {
   enhance: boolean;
   stock_freq: boolean;
@@ -20,6 +38,14 @@ export interface Settings {
   off_us: number;
   rumble_low: number;
   rumble_high: number;
+  pads: Record<string, PadSettings>;
+}
+
+/** What the connected controller can do beyond playing the game's rumble. */
+export interface Features {
+  tone: boolean;
+  motion: boolean;
+  error: string | null;
 }
 
 export type Result = { ok: boolean; error?: string };

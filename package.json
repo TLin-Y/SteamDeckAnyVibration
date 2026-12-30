@@ -1,12 +1,12 @@
 {
   "name": "any-vibration",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/TLin-Y/SteamDeckAnyVibration.git"
   },
   "private": true,
-  "description": "Decky plugin that enhances Steam Deck vibration",
+  "description": "Decky plugin that enhances vibration on the Steam Deck, SteamOS handhelds and controllers",
   "type": "module",
   "scripts": {
     "build": "rollup -c",

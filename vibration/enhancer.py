@@ -2,7 +2,6 @@ import logging
 import math
 from collections import deque
 from collections.abc import Callable
-from dataclasses import replace
 
 from capture.commands import Rumble
 from device.controller import (
@@ -65,7 +64,7 @@ class Enhancer:
     def _play(self, event: Rumble) -> None:
         settings = self.settings()
         try:
-            if settings.get("stock_freq"):
+            if settings.get("stock_freq") or not self.controller.get().tone_support:
                 self._boost(event, int(settings["gain_db"]))
             else:
                 self._tone(event, settings)
@@ -87,16 +86,13 @@ class Enhancer:
             self.timeline.add(OUTPUT, side, gain)
 
     def _boost(self, event: Rumble, gain_db: int) -> None:
-        """Sends the game's own rumble again with more gain; the probe sees that copy too, so it is skipped."""
-        boosted = replace(event, left_gain=_rumble_gain(event.left_gain + gain_db),
-                          right_gain=_rumble_gain(event.right_gain + gain_db))
+        """Sends the game's own rumble again with the user's gain; the probe sees that copy too, so it is
+        skipped."""
+        controller = self.controller.get()
+        boosted = controller.adjusted(event, gain_db)
         if gain_db != 0 and (event.left or event.right):
             self.sent.append(boosted)
-            self.controller.get().rumble(boosted.left, boosted.right, boosted.left_gain, boosted.right_gain,
-                                         boosted.kind, boosted.intensity)
-        self.timeline.add(OUTPUT, LEFT, tone_gain_db(boosted.left_gain, event.left))
-        self.timeline.add(OUTPUT, RIGHT, tone_gain_db(boosted.right_gain, event.right))
-
-
-def _rumble_gain(gain_db: int) -> int:
-    return max(-127, min(127, gain_db))
+            controller.rumble(boosted.left, boosted.right, boosted.left_gain, boosted.right_gain,
+                              boosted.kind, boosted.intensity)
+        self.timeline.add(OUTPUT, LEFT, tone_gain_db(boosted.left_gain, boosted.left))
+        self.timeline.add(OUTPUT, RIGHT, tone_gain_db(boosted.right_gain, boosted.right))

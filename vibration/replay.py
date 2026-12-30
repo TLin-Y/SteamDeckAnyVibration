@@ -8,9 +8,11 @@ from collections.abc import Callable
 from pathlib import Path
 
 from capture.commands import Rumble
-from device.controller import RUMBLE_STEAM_GAME, ControllerHandle, ControllerNotFound
+from device.controller import RUMBLE_STEAM_GAME, ControllerHandle, ControllerNotFound, scaled
+from device.virtual_pad import VirtualPad
 from utils.steam_games import running_game
-from vibration.enhancer import Enhancer
+from vibration.enhancer import ENHANCED, Enhancer
+from vibration.pads import Pad, PadEnhancer
 from vibration.timeline import Timeline
 
 CLIP_S = 10
@@ -20,6 +22,7 @@ RECENT_MAX = 4000
 SESSION_GAP_S = 30
 LEAD_S = 0.3
 TAIL_S = 0.4
+CAPTURE_START_S = 0.7
 
 Event = tuple[float, int, int, int, int, int]
 
@@ -44,7 +47,8 @@ class RumbleRecorder:
         if not self.events:
             return None
         end = self.events[-1][0]
-        clip = [e for e in self.events if e[0] >= end - CLIP_S]
+        # A copy, as the capture threads keep adding.
+        clip = [e for e in self.events.copy() if e[0] >= end - CLIP_S]
         start = clip[0][0]
         return [[round(t - start, 4), *rest] for t, *rest in clip]
 
@@ -87,10 +91,46 @@ class Replayer:
         self.enhancer = enhancer
         self.ensure_capture = ensure_capture
         self.log = log
+        self.playing_on_pad = False
 
     @property
     def busy(self) -> bool:
-        return self.enhancer.replay_mode is not None
+        return self.playing_on_pad or self.enhancer.replay_mode is not None
+
+    async def play_on_pad(self, clip: dict, mode: str, pads: PadEnhancer, pad: Pad) -> dict:
+        """A pad with direct output gets the enhanced rumble from the capture, as in a game."""
+        self.playing_on_pad = True
+        game, answer = VirtualPad(pad.index), VirtualPad(pad.index)
+        gain_db = int(pads.pad_settings(pad)["gain_db"])
+
+        def send(left: int, right: int) -> None:
+            game.play(left, right)
+            if mode == ENHANCED and not pad.direct and gain_db and (left or right):
+                answer.play(scaled(left, gain_db), scaled(right, gain_db))
+
+        loop = asyncio.get_running_loop()
+        try:
+            pad.forced = mode == ENHANCED
+            self.ensure_capture(False)
+            if pad.direct and pad.forced:
+                await asyncio.sleep(CAPTURE_START_S)
+            t0 = loop.time() + LEAD_S
+            for offset, _, left, right, *_ in clip["events"]:
+                await asyncio.sleep(max(0.0, t0 + offset - loop.time()))
+                await asyncio.to_thread(send, left, right)
+            await asyncio.sleep(TAIL_S)
+        except (OSError, ControllerNotFound) as error:
+            self.log.exception("Replay failed")
+            return {"ok": False, "error": "The controller did not answer. Is it still connected?"
+                    if isinstance(error, OSError) else str(error)}
+        finally:
+            answer.close()
+            game.close()
+            pad.forced = None
+            self.ensure_capture(False)
+            self.playing_on_pad = False
+        self.log.info("Replay %s finished on pad %d", mode, pad.index)
+        return {"ok": True, "mode": mode, "measured": None}
 
     async def play(self, clip: dict, mode: str) -> dict:
         self.enhancer.replay_mode = mode

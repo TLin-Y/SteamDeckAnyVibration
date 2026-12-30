@@ -1,3 +1,4 @@
+import logging
 import os
 import time
 import unittest
@@ -5,11 +6,22 @@ import unittest
 from support import TempDirTest
 
 from capture.commands import Rumble
+from helper.settings import DEFAULTS, Settings
 from logger.plugin_logger import enforce_disk_budget, prune_decky_logs
 from utils.rotating_file import RotatingFile, previous_path, tail
 from utils.steam_games import running_game
 from vibration.replay import CLIP_S, CLIPS_KEPT, ClipStore, RumbleRecorder, clip_summary
 from vibration.timeline import INPUT, MEASURED, NO_SIDE, Timeline
+
+
+class SettingsTests(TempDirTest):
+    def test_device_defaults_apply_until_the_user_saves(self) -> None:
+        path, log = self.root / "settings.json", logging.getLogger("test")
+        self.assertEqual(Settings(path, log).values, DEFAULTS)
+        settings = Settings(path, log, {"gain_db": 0})
+        self.assertEqual(settings.values["gain_db"], 0)
+        settings.save({**settings.values, "gain_db": -6})
+        self.assertEqual(Settings(path, log, {"gain_db": 0}).values["gain_db"], -6)
 
 
 class RotatingFileTests(TempDirTest):

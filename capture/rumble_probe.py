@@ -1,18 +1,14 @@
 import logging
-import os
-import select
+import platform
 import time
 from collections.abc import Callable
 from pathlib import Path
 
-from capture import kprobe
 from capture.commands import Rumble, describe, parse_trace_line, rumble
+from capture.kprobe import controller_commands
+from capture.trace_worker import TraceWorker
 from utils.rotating_file import RotatingFile
-from utils.worker import Worker
 
-POLL_MS = 500
-RESTART_DELAYS_S = (1, 2, 5, 10, 30)
-HEALTHY_RUN_S = 60
 LOG_MAX_BYTES = 4 * 1024 * 1024
 
 
@@ -58,12 +54,12 @@ class Stats:
         }
 
 
-class RumbleProbe(Worker):
+class RumbleProbe(TraceWorker):
     """Watches the commands Steam sends to the controller through a kernel probe, calls `on_rumble` for each
     rumble command and, while `logging` is on, writes every command to the capture log."""
 
     def __init__(self, log_path: Path, on_rumble: Callable[[Rumble], bool], log: logging.Logger) -> None:
-        super().__init__("capture", log)
+        super().__init__("capture", controller_commands(platform.machine()), log)
         self.capture_log = RotatingFile(log_path, LOG_MAX_BYTES)
         self.on_rumble = on_rumble
         self.logging = False
@@ -74,45 +70,7 @@ class RumbleProbe(Worker):
             self.stats = Stats()
         super().start()
 
-    def run(self) -> None:
-        failures = 0
-        while not self.stopping.is_set():
-            started = time.monotonic()
-            try:
-                self._watch()
-                self.error = None
-            except Exception as error:
-                self.error = f"{type(error).__name__}: {error}"
-                self.log.exception("Capture failed")
-            if self.stopping.is_set():
-                return
-            failures = 0 if time.monotonic() - started > HEALTHY_RUN_S else failures + 1
-            delay = RESTART_DELAYS_S[min(failures, len(RESTART_DELAYS_S) - 1)]
-            self.log.warning("Capture restarting in %d s", delay)
-            self.stopping.wait(delay)
-
-    def _watch(self) -> None:
-        fd = os.open(kprobe.install(), os.O_RDONLY | os.O_NONBLOCK)
-        try:
-            self.log.info("Capture running (kernel probe on %s)", kprobe.FUNCTION)
-            poller = select.poll()
-            poller.register(fd, select.POLLIN)
-            pending = b""
-            while not self.stopping.is_set():
-                if not poller.poll(POLL_MS):
-                    continue
-                try:
-                    pending += os.read(fd, 65536)
-                except BlockingIOError:
-                    continue
-                *lines, pending = pending.split(b"\n")
-                for line in lines:
-                    self._handle(line)
-        finally:
-            os.close(fd)
-            kprobe.remove()
-
-    def _handle(self, line: bytes) -> None:
+    def handle_line(self, line: bytes) -> None:
         parsed = parse_trace_line(line)
         if parsed is None:
             return

@@ -1,12 +1,12 @@
 {
   "name": "AnyVibration",
   "author": "TLin-Y",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "flags": ["root"],
   "api_version": 1,
   "publish": {
     "tags": ["controller", "haptics"],
-    "description": "Stronger, tunable Steam Deck vibration: plays game rumble at the frequency and gain you choose.",
+    "description": "Stronger or weaker vibration on the Steam Deck, ArmadaOS handhelds, and Bluetooth and USB controllers.",
     "image": "https://raw.githubusercontent.com/TLin-Y/SteamDeckAnyVibration/main/screenshots/panel.png"
   }
 }

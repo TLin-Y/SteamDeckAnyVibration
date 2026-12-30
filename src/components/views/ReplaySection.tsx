@@ -1,6 +1,7 @@
 import { ButtonItem, DropdownItem, PanelSection, PanelSectionRow } from "@decky/ui";
 import { useEffect, useState } from "react";
 import { clipList, replayClip, saveClip } from "../../services/callables";
+import { flushSettings } from "../../services/settings";
 import { attempt, showError, showInfo } from "../../services/toasts";
 import type { ClipInfo, ReplayMode, ReplayResult } from "../../services/types";
 
@@ -16,13 +17,15 @@ function clipLabel(clip: ClipInfo) {
   return `${clip.game.replace(/\s*\[.*\]$/, "")}, ${day === today ? time : `${day.slice(5)} ${time}`}`;
 }
 
-function formatScore(result: ReplayResult) {
+function formatScore(result: ReplayResult, canMeasure: boolean) {
   return result.measured
     ? `Measured: average ${result.measured.average_db} dB, peak ${result.measured.peak_db} dB`
-    : "Played. Turn on Measure vibration to get a score.";
+    : canMeasure
+      ? "Played. Turn on Measure vibration to get a score."
+      : "Played.";
 }
 
-export function ReplaySection() {
+export function ReplaySection({ canMeasure, pad }: { canMeasure: boolean; pad: number }) {
   const [clips, setClips] = useState<ClipInfo[]>([]);
   const [selected, setSelected] = useState(0);
   const [playing, setPlaying] = useState<ReplayMode | null>(null);
@@ -44,8 +47,9 @@ export function ReplaySection() {
   };
 
   const replay = async (mode: ReplayMode) => {
+    flushSettings();
     setPlaying(mode);
-    const result = await attempt(() => replayClip(mode, selected), "Replay failed");
+    const result = await attempt(() => replayClip(mode, selected, pad), "Replay failed");
     if (result) {
       setScores((previous) => ({ ...previous, [mode]: result }));
     }
@@ -79,7 +83,7 @@ export function ReplaySection() {
             layout="below"
             onClick={() => replay(mode)}
             disabled={!clips.length || playing !== null}
-            description={scores[mode] ? formatScore(scores[mode]) : undefined}
+            description={scores[mode] ? formatScore(scores[mode], canMeasure) : undefined}
           >
             {playing === mode ? "Playing..." : label}
           </ButtonItem>

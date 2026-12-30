@@ -1,10 +1,15 @@
 import fcntl
 import logging
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 DECK_CONTROLLER_ID = "28DE:00001205"
 CONTROL_INTERFACE = "/input2"
+# InputPlumber's virtual Deck controller, which Steam sees on ArmadaOS handhelds.
+VIRTUAL_DECK_ID = "28DE:000012F0"
+DMI_PRODUCT = Path("/sys/class/dmi/id/product_name")
+STEAM_DECK_PRODUCTS = ("Jupiter", "Galileo")
 REPORT_SIZE = 64
 
 ID_SET_SETTINGS = 0x87
@@ -31,12 +36,29 @@ class ControllerNotFound(Exception):
     pass
 
 
-def find_control_interface() -> Path:
+def find_hidraw(*markers: str) -> Path | None:
     for node in sorted(Path("/sys/class/hidraw").glob("hidraw*")):
-        uevent = (node / "device" / "uevent").read_text()
-        if DECK_CONTROLLER_ID in uevent and CONTROL_INTERFACE in uevent:
+        try:
+            uevent = (node / "device" / "uevent").read_text()
+        except OSError:  # Disconnected meanwhile.
+            continue
+        if all(marker in uevent for marker in markers):
             return Path("/dev") / node.name
-    raise ControllerNotFound("Steam Deck controller not found")
+    return None
+
+
+def is_steam_deck() -> bool:
+    try:
+        return DMI_PRODUCT.read_text().strip() in STEAM_DECK_PRODUCTS
+    except OSError:
+        return False
+
+
+def find_control_interface() -> Path:
+    path = find_hidraw(DECK_CONTROLLER_ID, CONTROL_INTERFACE)
+    if path is None:
+        raise ControllerNotFound("Steam Deck controller not found")
+    return path
 
 
 def _set_feature_request(length: int) -> int:
@@ -48,8 +70,11 @@ def _clamp(value: float, low: int, high: int) -> int:
 
 
 class Controller:
-    def __init__(self) -> None:
-        self.path = find_control_interface()
+    tone_support = True
+    motion_sensor = True
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
 
     def send(self, report_id: int, payload: bytes) -> None:
         report = b"\x00" + (bytes([report_id, len(payload)]) + payload).ljust(REPORT_SIZE, b"\x00")
@@ -80,6 +105,10 @@ class Controller:
         )
         self.send(ID_TRIGGER_RUMBLE_CMD, payload)
 
+    def adjusted(self, event, gain_db: int):
+        return replace(event, left_gain=_clamp(event.left_gain + gain_db, -127, 127),
+                       right_gain=_clamp(event.right_gain + gain_db, -127, 127))
+
     def pulse(self, side: int, on_us: int, off_us: int, repeat: int) -> None:
         payload = struct.pack("<BHHH", side, _clamp(on_us, 0, 0xFFFF), _clamp(off_us, 0, 0xFFFF),
                               _clamp(repeat, 0, 0xFFFF))
@@ -95,6 +124,32 @@ class Controller:
             self.pulse(side, 0, 0, 0)
 
 
+class VirtualDeckController(Controller):
+    """InputPlumber passes only the two rumble strengths on to the real motor, so gain scales those."""
+
+    tone_support = False
+    motion_sensor = False
+
+    def adjusted(self, event, gain_db: int):
+        return replace(event, left=scaled(event.left, gain_db), right=scaled(event.right, gain_db),
+                       left_gain=0, right_gain=0)
+
+    def stop(self) -> None:
+        self.rumble(0, 0)
+
+
+def scaled(strength: int, gain_db: int) -> int:
+    return _clamp(round(strength * 10 ** (gain_db / 20)), 1, 0xFFFF) if strength else 0
+
+
+def open_controller() -> Controller:
+    if path := find_hidraw(DECK_CONTROLLER_ID, CONTROL_INTERFACE):
+        return Controller(path)
+    if path := find_hidraw(VIRTUAL_DECK_ID):
+        return VirtualDeckController(path)
+    raise ControllerNotFound("No supported controller found")
+
+
 class ControllerHandle:
     """Opens the controller on first use and again after any I/O error (it can move after suspend)."""
 
@@ -104,8 +159,8 @@ class ControllerHandle:
 
     def get(self) -> Controller:
         if self._controller is None:
-            self._controller = Controller()
-            self.log.info("Controller found at %s", self._controller.path)
+            self._controller = open_controller()
+            self.log.info("%s found at %s", type(self._controller).__name__, self._controller.path)
         return self._controller
 
     def reset(self) -> None:

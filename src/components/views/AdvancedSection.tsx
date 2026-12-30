@@ -70,18 +70,21 @@ function LogsSection() {
   );
 }
 
-type Props = { settings: Settings; update: UpdateSettings; onPlay: () => void };
+type Props = { settings: Settings; update: UpdateSettings; onPlay: () => void; tone: boolean };
 
-function TestSignalSection({ settings: s, update, onPlay }: Props) {
+function TestSignalSection({ settings, update, onPlay, tone }: Props) {
+  const s: Settings = tone ? settings : { ...settings, mode: "rumble" };
   const slider = { settings: s, update };
   const pulseHz = Math.round(1_000_000 / Math.max(s.on_us + s.off_us, 1));
   return (
     <PanelSection title="Test signal">
       <Button label="Play" onClick={onPlay} />
       <Button label="Stop" onClick={() => attempt(stop)} />
-      <PanelSectionRow>
-        <DropdownItem label="Mode" rgOptions={MODES} selectedOption={s.mode} onChange={(o) => update({ mode: o.data as Mode })} />
-      </PanelSectionRow>
+      {tone && (
+        <PanelSectionRow>
+          <DropdownItem label="Mode" rgOptions={MODES} selectedOption={s.mode} onChange={(o) => update({ mode: o.data as Mode })} />
+        </PanelSectionRow>
+      )}
       {s.mode !== "rumble" && (
         <PanelSectionRow>
           <DropdownItem label="Side" rgOptions={SIDES} selectedOption={s.side} onChange={(o) => update({ side: o.data as Side })} />

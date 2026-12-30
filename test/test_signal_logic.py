@@ -5,8 +5,9 @@ import unittest
 
 import support  # noqa: F401
 
+from capture import kprobe
 from capture.commands import Rumble, describe, parse_trace_line, rumble
-from device.controller import LEFT, RIGHT
+from device.controller import LEFT, RIGHT, Controller, VirtualDeckController
 from device.motion_meter import FROZEN_REPORTS, SAMPLES_PER_POINT, VibrationLevel
 from vibration.enhancer import MIN_GAIN_DB, Enhancer, tone_gain_db
 from vibration.finder import best_frequency, fine_frequencies
@@ -47,7 +48,8 @@ class EnhancerTests(unittest.TestCase):
     def test_equal_sides_still_get_one_tone_each(self) -> None:
         # The firmware's "side 2" is not both sides: measured 16 dB weaker than one tone per side.
         tones = []
-        controller = types.SimpleNamespace(tone=lambda side, *_: tones.append(side), haptic=lambda *_: None)
+        controller = Controller(None)
+        controller.tone = lambda side, *_: tones.append(side)
         handle = types.SimpleNamespace(get=lambda: controller, reset=lambda: None)
         timeline = types.SimpleNamespace(add=lambda *args: None)
         settings = {"enhance": True, "freq": 125, "gain_db": 0}
@@ -57,7 +59,8 @@ class EnhancerTests(unittest.TestCase):
 
     def test_stock_frequency_resends_the_rumble_with_gain_and_skips_its_copy(self) -> None:
         sent = []
-        controller = types.SimpleNamespace(rumble=lambda *args: sent.append(args))
+        controller = Controller(None)
+        controller.rumble = lambda *args: sent.append(args)
         handle = types.SimpleNamespace(get=lambda: controller, reset=lambda: None)
         timeline = types.SimpleNamespace(add=lambda *args: None)
         settings = {"enhance": True, "stock_freq": True, "gain_db": 22}
@@ -66,6 +69,43 @@ class EnhancerTests(unittest.TestCase):
         self.assertEqual(sent, [(29491, 52428, 27, 27, 1, 8000)])
         self.assertFalse(enhancer.handle(Rumble(1, 8000, 29491, 52428, 27, 27)))
         self.assertEqual(len(sent), 1)
+
+    def _sent_reports(self, controller_type: type[Controller], gain_db: int, event: Rumble,
+                      stock_freq: bool = True) -> list[tuple[int, bytes]]:
+        sent = []
+        controller = controller_type(None)
+        controller.send = lambda report_id, payload: sent.append((report_id, payload))
+        handle = types.SimpleNamespace(get=lambda: controller, reset=lambda: None)
+        timeline = types.SimpleNamespace(add=lambda *args: None)
+        settings = {"enhance": True, "stock_freq": stock_freq, "freq": 125, "gain_db": gain_db}
+        Enhancer(handle, timeline, lambda: settings, logging.getLogger("test")).handle(event)
+        return sent
+
+    def test_deck_gain_uses_the_firmware_gain(self) -> None:
+        sent = self._sent_reports(Controller, 12, Rumble(1, 8000, 29491, 52428, 5, 5))
+        self.assertEqual(sent, [(0xEB, struct.pack("<BHHHbb", 1, 8000, 29491, 52428, 17, 17))])
+
+    def test_virtual_deck_gain_scales_the_strength(self) -> None:
+        event = Rumble(1, 8000, 20000, 60000, 5, 5)
+        for gain_db, left, right in ((-6, 10024, 30071), (6, 39905, 0xFFFF)):
+            sent = self._sent_reports(VirtualDeckController, gain_db, event)
+            self.assertEqual(sent, [(0xEB, struct.pack("<BHHHbb", 1, 8000, left, right, 0, 0))])
+
+    def test_virtual_deck_never_gets_a_tone_and_leaves_stops_alone(self) -> None:
+        sent = self._sent_reports(VirtualDeckController, 6, Rumble(1, 8000, 100, 0, 5, 5), stock_freq=False)
+        self.assertEqual([report_id for report_id, _ in sent], [0xEB])
+        self.assertEqual(self._sent_reports(VirtualDeckController, 6, Rumble(1, 8000, 0, 0, 5, 5)), [])
+
+
+class ProbeTests(unittest.TestCase):
+    def _definitions(self, machine: str) -> list[str]:
+        tracer = kprobe.controller_commands(machine)
+        return [tracer.definition(probe) for probe in tracer.probes]
+
+    def test_probe_reads_the_registers_of_each_processor(self) -> None:
+        head = "p:anyvibration/hidreq __hid_hw_raw_request "
+        self.assertEqual(self._definitions("x86_64"), [head + "rtype=%r8:u32 cmd=+1(%dx):u8 d=+1(%dx):x8[11]"])
+        self.assertEqual(self._definitions("aarch64"), [head + "rtype=%x4:u32 cmd=+1(%x2):u8 d=+1(%x2):x8[11]"])
 
 
 class FinderTests(unittest.TestCase):

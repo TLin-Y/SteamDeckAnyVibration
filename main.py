@@ -9,8 +9,10 @@ import decky
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from capture.pad_probe import PadProbe
+from capture.report_probe import ReportProbe
 from capture.rumble_probe import RumbleProbe, clock
-from device.controller import ControllerHandle
+from device.controller import ControllerHandle, ControllerNotFound, is_steam_deck
 from device.motion_meter import MotionMeter
 from helper.settings import Settings
 from logger import plugin_logger
@@ -18,6 +20,7 @@ from logger.plugin_logger import log
 from utils.rotating_file import tail
 from vibration.enhancer import Enhancer
 from vibration.finder import FrequencyFinder
+from vibration.pads import BUILT_IN, PadEnhancer
 from vibration.replay import ClipStore, Replayer, RumbleRecorder, clip_summary
 from vibration.test_signal import TestSignal
 from vibration.timeline import Timeline
@@ -28,6 +31,8 @@ STEAM_ROOT = Path(decky.DECKY_USER_HOME) / ".local" / "share" / "Steam"
 CAPTURE_FILE = LOG_DIR / "rumble-capture.log"
 TIMELINE_FILE = LOG_DIR / "vibration-timeline.csv"
 TIMELINE_FLUSH_S = 1
+PAD_GONE = {"ok": False, "error": "This controller is not connected any more."}
+REPLAY_BUSY = {"ok": False, "error": "A replay is already playing."}
 SYSTEM_LOGS = (
     ("Decky Loader service (AnyVibration lines)", ["-u", "plugin_loader", "-g", "AnyVibration"]),
     ("Kernel: Steam Deck controller", ["-k", "-g", "hid-steam|28DE:1205|usb 3-3"]),
@@ -41,13 +46,18 @@ def _error(error: BaseException) -> dict:
 class Plugin:
     async def _main(self) -> None:
         self.log_file = plugin_logger.setup(LOG_DIR)
-        self.settings = Settings(SETTINGS_DIR / "settings.json", log)
         self.controller = ControllerHandle(log)
+        self.settings = Settings(SETTINGS_DIR / "settings.json", log,
+                                 {} if is_steam_deck() else {"gain_db": 0})
         self.timeline = Timeline(TIMELINE_FILE)
         self.meter = MotionMeter(self.timeline, self.controller, log)
         self.enhancer = Enhancer(self.controller, self.timeline, lambda: self.settings.values, log)
         self.recorder = RumbleRecorder(STEAM_ROOT)
         self.enhancer.on_game_rumble = self.recorder.record
+        self.pads = PadEnhancer(self.timeline, lambda: self.settings.values, log)
+        self.pads.on_game_rumble = self.recorder.record
+        self.pad_probe = PadProbe(self.pads.handle, log)
+        self.report_probe = ReportProbe(self.pads.handle_report, log)
         self.probe = RumbleProbe(CAPTURE_FILE, self.enhancer.handle, log)
         self.clips = ClipStore(SETTINGS_DIR / "replay-clips.json")
         self.replayer = Replayer(self.controller, self.timeline, self.enhancer, self._ensure_capture, log)
@@ -61,6 +71,9 @@ class Plugin:
         self.finder.cancel()
         self.meter.stop()
         self.probe.stop()
+        self.pad_probe.stop()
+        self.report_probe.stop()
+        self.pads.close()
         self.flush_task.cancel()
         self.timeline.flush()
         await self.test_signal.stop()
@@ -71,6 +84,14 @@ class Plugin:
             self.probe.start()
         else:
             self.probe.stop()
+        if self.pads.enabled or (self.probe.logging and self.pads.pads):
+            self.pad_probe.start()
+        else:
+            self.pad_probe.stop()
+        if self.pads.direct_enabled:
+            self.report_probe.start()
+        else:
+            self.report_probe.stop()
 
     async def _flush_timeline(self) -> None:
         while True:
@@ -83,15 +104,34 @@ class Plugin:
     async def load_settings(self) -> dict:
         return self.settings.values
 
+    async def get_features(self) -> dict:
+        try:
+            controller = self.controller.get()
+        except (OSError, ControllerNotFound) as error:
+            return {"tone": True, "motion": True, "error": str(error)}
+        return {"tone": controller.tone_support, "motion": controller.motion_sensor, "error": None}
+
+    async def set_controllers(self, controllers: list[dict]) -> None:
+        self.pads.connect(controllers)
+        self._ensure_capture(False)
+
     async def save_settings(self, values: dict) -> dict:
         self.settings.save(values)
         self._ensure_capture(False)
         return {"ok": True}
 
-    async def play(self, values: dict) -> dict:
-        log.info("Play %s", {k: values[k] for k in ("mode", "side", "freq", "gain_db", "duration_ms")})
+    async def play(self, values: dict, pad: int = BUILT_IN) -> dict:
+        log.info("Play on %s %s", "built-in" if pad == BUILT_IN else f"pad {pad}",
+                 {k: values[k] for k in ("mode", "side", "freq", "gain_db", "duration_ms")})
+        if pad != BUILT_IN and pad not in self.pads.pads:
+            return PAD_GONE
+        if pad != BUILT_IN and self.replayer.busy:
+            return REPLAY_BUSY
         try:
-            await self.test_signal.play(values)
+            if pad == BUILT_IN:
+                await self.test_signal.play(values)
+            else:
+                await self.test_signal.play_on_pad(values, self.pads.pads[pad])
         except Exception as error:
             self.controller.reset()
             log.exception("Play failed")
@@ -165,14 +205,18 @@ class Plugin:
     async def clip_list(self) -> list[dict]:
         return [clip_summary(c) for c in self.clips.load()]
 
-    async def replay_clip(self, mode: str, index: int) -> dict:
+    async def replay_clip(self, mode: str, index: int, pad: int = BUILT_IN) -> dict:
         clips = self.clips.load()
         if not 0 <= int(index) < len(clips):
             return {"ok": False, "error": "No clip saved yet."}
         if self.replayer.busy:
-            return {"ok": False, "error": "A replay is already playing."}
+            return REPLAY_BUSY
         await self.test_signal.stop()
-        return await self.replayer.play(clips[int(index)], mode)
+        if pad == BUILT_IN:
+            return await self.replayer.play(clips[int(index)], mode)
+        if pad not in self.pads.pads:
+            return PAD_GONE
+        return await self.replayer.play_on_pad(clips[int(index)], mode, self.pads, self.pads.pads[pad])
 
     async def start_find_frequency(self) -> dict:
         if self.finder.running:

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
-import { loadSettings, saveSettings } from "./callables";
+import { getFeatures, loadSettings, saveSettings } from "./callables";
 import { attempt, showError } from "./toasts";
-import type { Settings } from "./types";
+import type { ExternalPad, Features, PadSettings, Settings } from "./types";
 
 const SAVE_DELAY_MS = 400;
 
@@ -22,6 +22,7 @@ export const DEFAULTS: Settings = {
   off_us: 4000,
   rumble_low: 100,
   rumble_high: 100,
+  pads: {},
 };
 
 // Kept outside React so a reopened panel shows the latest values at once.
@@ -38,7 +39,37 @@ export function flushSettings() {
   }
 }
 
+const ALL_FEATURES: Features = { tone: true, motion: true, error: null };
+
+export function useFeatures(): Features | null {
+  const [features, setFeatures] = useState<Features | null>(null);
+  useEffect(() => {
+    getFeatures()
+      .then(setFeatures)
+      .catch(() => setFeatures(ALL_FEATURES));
+  }, []);
+  return features;
+}
+
 export type UpdateSettings = (patch: Partial<Settings>, saveNow?: boolean) => void;
+
+const PAD_DEFAULTS: PadSettings = { enhance: false, gain_db: 0 };
+
+export function padView(settings: Settings, update: UpdateSettings, pad: ExternalPad): [Settings, UpdateSettings] {
+  const own = { ...PAD_DEFAULTS, ...settings.pads[pad.key] };
+  const updatePad: UpdateSettings = ({ enhance, gain_db, ...shared }, saveNow) =>
+    update(
+      {
+        ...shared,
+        pads: {
+          ...settings.pads,
+          [pad.key]: { enhance: enhance ?? own.enhance, gain_db: gain_db ?? own.gain_db },
+        },
+      },
+      saveNow,
+    );
+  return [{ ...settings, ...own }, updatePad];
+}
 
 export function useSettings(): [Settings | null, UpdateSettings] {
   const [settings, setSettings] = useState<Settings | null>(current);
