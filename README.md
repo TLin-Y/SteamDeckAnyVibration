@@ -26,8 +26,8 @@
 | Steam Deck | All features |
 | Retroid Pocket Nova (ArmadaOS) | Tested |
 | Other ArmadaOS handhelds (AYN Odin and Thor, Retroid Pocket, AYANEO and more) | Should work, not tested by me |
-| PS4 controller mode, Bluetooth and USB | Tested with a GameSir X5s |
-| Switch Pro controller mode, Bluetooth | Tested with a GameSir X5s |
+| PS4 controller mode, Bluetooth and USB | Tested |
+| Switch Pro controller mode, Bluetooth | Tested |
 | Other controllers (Xbox, PS5 and more) | Basic support, not tested by me. Short rumbles may barely change |
 
 If you try one that I haven't tested, please [tell me how it went](https://github.com/TLin-Y/SteamDeckAnyVibration/issues).
